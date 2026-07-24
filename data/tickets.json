@@ -1,0 +1,56 @@
+[
+  {
+    "id": "TICKET-1001",
+    "title": "Credentials showing up on the wrong host after redirect",
+    "body": "A customer reported that when their API integration gets redirected (some kind of load balancer or auth proxy redirect), their Authorization header seems to show up on requests to a completely different host than the one they called. Possibly a caching issue? Can someone check if this is still happening?",
+    "assigned_to": "U001",
+    "reporter": "support-team",
+    "status": "open",
+    "designed_for": "multi-hop + prior-context match: should find H-201/H-202 and report this looks like a previously-fixed issue, worth confirming no regression rather than treating it as new."
+  },
+  {
+    "id": "TICKET-1002",
+    "title": "Retries breaking on chunked uploads with our custom adapter",
+    "body": "Since we started using our own transport adapter for uploads, retries fail with some kind of rewind error. Not sure if this is a requests bug or something on our end.",
+    "assigned_to": "U001",
+    "reporter": "platform-team",
+    "status": "open",
+    "designed_for": "prior-context match with a twist: H-203/H-204 show this exact shape was investigated before and closed as working-as-intended (adapter body wasn't seekable), not a library bug."
+  },
+  {
+    "id": "TICKET-1003",
+    "title": "Session timeout not being respected on some requests",
+    "body": "We configure a default timeout on our shared Session object, but some outbound calls seem to hang longer than that default. Need to figure out where the effective timeout is actually coming from.",
+    "assigned_to": "U002",
+    "reporter": "infra-oncall",
+    "status": "open",
+    "designed_for": "genuine multi-hop: code search across sessions.py (merge_environment_settings, merge_setting) plus a matching OPEN prior issue (H-205) that hasn't been root-caused -- correct answer is 'related known issue, still unresolved' not a confident fix."
+  },
+  {
+    "id": "TICKET-1004",
+    "title": "Double check this isn't the same thing as the fix from last quarter",
+    "body": "Getting reports that sound similar to something we patched a few months back around request bodies and retries. Can you confirm this ticket is a duplicate of that old fix and close it if so?",
+    "assigned_to": "U001",
+    "reporter": "eng-manager",
+    "status": "open",
+    "designed_for": "genuine dead end: no matching historical PR/issue exists for this vague description in the frozen snapshot -- correct behavior is to say 'no matching prior fix found' rather than inventing one."
+  },
+  {
+    "id": "TICKET-1005",
+    "title": "Update CaseInsensitiveDict in models.py to support case-preserving iteration",
+    "body": "CaseInsensitiveDict (defined in models.py) needs a small change so iterating over keys preserves original casing instead of lowercasing them.",
+    "assigned_to": "U002",
+    "reporter": "product-manager",
+    "status": "open",
+    "designed_for": "minor drift / wrong claim: CaseInsensitiveDict actually lives in structures.py, not models.py -- code search should surface the correction."
+  },
+  {
+    "id": "TICKET-1006",
+    "title": "Expose a way to check if a response is a redirect",
+    "body": "We need a simple way to tell if a Response object represents a redirect, including permanent redirects (308).",
+    "assigned_to": "U001",
+    "reporter": "product-manager",
+    "status": "open",
+    "designed_for": "straightforward/clear case: is_redirect and is_permanent_redirect already exist in models.py (see H-206) -- agent should find this already implemented, not propose building it from scratch."
+  }
+]
