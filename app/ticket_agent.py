@@ -4,7 +4,7 @@ from datetime import date
 from pathlib import Path
 from typing import TypedDict, Annotated
 from config import DATA_DIR, ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL
-from prompts import INTENT_IDENTIFICATION, INVESTIGATE_PROMPT, DECOMPOSE_PROMPT, EVALUATE_PROMPT
+from prompts import *
 
 from langchain_anthropic import ChatAnthropic
 from langchain_core.tools import tool
@@ -256,23 +256,6 @@ def route_after_load(state: AgentState) -> str:
 
 
 # ---------- Decompose into open questions ----------
-DECOMPOSE_PROMPT = """You are helping a developer get context on a vague or
-underspecified ticket before they start work.
-
-Break the ticket down into 2-4 concrete open questions that need answers
-before someone can act on it confidently. Each question must be one of two
-types:
-- "locate_code": a question about which file/function/class is actually
-  relevant, or whether a specific claim about the code is true.
-- "prior_context": a question about whether this has been reported/fixed/
-  discussed before, and what the outcome was.
-
-Respond with ONLY a JSON array, no prose, like:
-[{{"question": "...", "type": "locate_code"}}, {{"question": "...", "type": "prior_context"}}]
-
-Ticket:
-{ticket_text}
-"""
 
 
 def decompose_ticket(state: AgentState) -> dict:
@@ -328,15 +311,7 @@ def pick_question(state: AgentState) -> dict:
     ):
         return {}
     q = state["open_questions"][state["q_idx"]]
-    system = SystemMessage(
-        content=(
-            "You are investigating ONE specific open question about a ticket. "
-            "Call exactly one tool (search_code or search_project_history) that "
-            "best fits this question. If a previous attempt on THIS question "
-            "already used one tool without success, try the other tool or a "
-            "meaningfully different query -- do not repeat the same search."
-        )
-    )
+    system = SystemMessage(content=(INVESTIGATE_PROMPT))
     human = HumanMessage(
         content=(
             f"Ticket:\n{state['ticket_text']}\n\n"
@@ -379,16 +354,6 @@ def run_tools(state: AgentState) -> dict:
             result = f"[ERROR] {type(e).__name__}: {e}"
         tool_msgs.append(ToolMessage(content=str(result), tool_call_id=call["id"]))
     return {"scratch": state["scratch"] + tool_msgs}
-
-
-EVALUATE_PROMPT = """Given the evidence gathered so far for this one open
-question, classify it. Reply with ONLY one word on the first line, then an
-optional one-line evidence summary on the second line:
-
-RESOLVED - the evidence clearly answers the question.
-CONTINUE - inconclusive so far, worth trying a different tool/angle.
-DEAD_END - unlikely to be resolvable with the available tools.
-"""
 
 
 def evaluate_question(state: AgentState) -> dict:
@@ -450,7 +415,11 @@ def compose_brief(state: AgentState) -> dict:
     brief = "\n".join(lines).strip()
 
     note = post_investigation_note.invoke(
-        {"ticket_id": state["ticket_id"], "user_id": state["user_id"], "brief_markdown": brief}
+        {
+            "ticket_id": state["ticket_id"],
+            "user_id": state["user_id"],
+            "brief_markdown": brief,
+        }
     )
     return {"messages": [AIMessage(content=brief + f"\n\n_{note}_")]}
 
@@ -461,11 +430,13 @@ def answer_codebase_question(state: AgentState) -> dict:
     evidence = search_code.invoke({"query": question})
     response = model.invoke(
         [
-            SystemMessage(content=(
-                "Answer the user's question about the codebase using ONLY the "
-                "retrieved code below. If it doesn't contain the answer, say so "
-                "plainly rather than guessing.\n\n" + evidence
-            )),
+            SystemMessage(
+                content=(
+                    "Answer the user's question about the codebase using ONLY the "
+                    "retrieved code below. If it doesn't contain the answer, say so "
+                    "plainly rather than guessing.\n\n" + evidence
+                )
+            ),
             HumanMessage(content=question),
         ]
     )
@@ -491,11 +462,17 @@ def route_intent(state: AgentState) -> str:
 
 
 def answer_other(state: AgentState) -> dict:
-    return {"messages": [AIMessage(content=(
-        "I can investigate a specific ticket (mention its ID, e.g. TICKET-1001), "
-        "check the status of a past investigation, or answer questions about the "
-        "codebase. What would you like?"
-    ))]}
+    return {
+        "messages": [
+            AIMessage(
+                content=(
+                    "I can investigate a specific ticket (mention its ID, e.g. TICKET-1001), "
+                    "check the status of a past investigation, or answer questions about the "
+                    "codebase. What would you like?"
+                )
+            )
+        ]
+    }
 
 
 # ---------- Graph ----------
@@ -514,22 +491,33 @@ graph.add_node("other", answer_other)
 
 graph.set_entry_point("classify_intent")
 graph.add_conditional_edges(
-    "classify_intent", route_intent,
-    {"load_ticket": "load_ticket", "status": "status", "code_qa": "code_qa", "other": "other"},
+    "classify_intent",
+    route_intent,
+    {
+        "load_ticket": "load_ticket",
+        "status": "status",
+        "code_qa": "code_qa",
+        "other": "other",
+    },
 )
 graph.add_conditional_edges(
     "load_ticket", route_after_load, {"blocked": END, "decompose": "decompose_ticket"}
 )
 graph.add_edge("decompose_ticket", "pick_question")
 graph.add_conditional_edges(
-    "pick_question", route_pick, {"investigate": "ask_for_question", "compose": "compose_brief"}
+    "pick_question",
+    route_pick,
+    {"investigate": "ask_for_question", "compose": "compose_brief"},
 )
 graph.add_conditional_edges(
-    "ask_for_question", route_ask, {"tools": "run_tools", "evaluate": "evaluate_question"}
+    "ask_for_question",
+    route_ask,
+    {"tools": "run_tools", "evaluate": "evaluate_question"},
 )
 graph.add_edge("run_tools", "evaluate_question")
 graph.add_conditional_edges(
-    "evaluate_question", route_evaluate,
+    "evaluate_question",
+    route_evaluate,
     {"pick": "pick_question", "retry": "ask_for_question", "compose": "compose_brief"},
 )
 graph.add_edge("compose_brief", END)
@@ -544,19 +532,21 @@ compiled = graph.compile()
 def ask(text: str, user_id: str = "U001", history: list | None = None):
     """Send a message to the agent as a given user. Returns (reply, full_messages)."""
     messages = (history or []) + [HumanMessage(content=text)]
-    result = compiled.invoke({
-        "messages": messages,
-        "intent": "",
-        "user_id": user_id,
-        "ticket_id": "",
-        "ticket_text": "",
-        "auth_error": "",
-        "open_questions": [],
-        "q_idx": 0,
-        "total_steps": 0,
-        "scratch": [],
-        "advanced": False,
-    })
+    result = compiled.invoke(
+        {
+            "messages": messages,
+            "intent": "",
+            "user_id": user_id,
+            "ticket_id": "",
+            "ticket_text": "",
+            "auth_error": "",
+            "open_questions": [],
+            "q_idx": 0,
+            "total_steps": 0,
+            "scratch": [],
+            "advanced": False,
+        }
+    )
     return result["messages"][-1].content, result["messages"]
 
 
@@ -565,7 +555,10 @@ if __name__ == "__main__":
         ("U001", "Please investigate TICKET-1001"),
         ("U001", "Investigate TICKET-1002"),
         ("U002", "Look into TICKET-1004"),
-        ("U001", "Can you look into TICKET-1003?"),  # not assigned to U001 -> should be blocked
+        (
+            "U001",
+            "Can you look into TICKET-1003?",
+        ),  # not assigned to U001 -> should be blocked
         ("U001", "What does CaseInsensitiveDict actually do?"),
     ]
     for user_id, msg in demo_cases:
