@@ -1,6 +1,5 @@
-"""Configuration — environment variables and paths.
-
-TODO: Add any new environment variables your agent needs here.
+"""
+Configuration — environment variables and paths.
 """
 
 import os
@@ -12,10 +11,8 @@ load_dotenv()
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
-DOCS_DIR = ROOT / "docs"  # your policy / knowledge documents live here
+DOCS_DIR = ROOT / "docs"
+REPO_DIR = ROOT / "repo_snapshot"
 
-AZURE_ENDPOINT = os.getenv("AZURE_OPENAI_ENDPOINT")
-AZURE_API_KEY = os.getenv("AZURE_OPENAI_API_KEY")
-AZURE_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION", "2024-08-01-preview")
-AZURE_CHAT_DEPLOYMENT = os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT", "gpt-4o-mini")
-AZURE_EMBED_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBED_DEPLOYMENT", "text-embedding-3-small")
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
+ANTHROPIC_BASE_URL = os.getenv("ANTHROPIC_BASE_URL")
