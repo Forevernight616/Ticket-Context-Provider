@@ -1,91 +1,47 @@
+"""
+ticket_agent.py — the Ticket Context Provider agent.
+
+All data access goes through data_sources.py — this file has ZERO direct
+references to JSON files, Chroma collections, or any specific backend.
+To swap from local JSON to Azure DevOps + Confluence, only data_sources.py
+changes; this file stays exactly as-is.
+
+Run standalone:  python ticket_agent.py
+Import from app:  from ticket_agent import ask
+"""
+
 from __future__ import annotations
-import os, json, uuid
+import os, json, uuid, re
 from datetime import date
-from pathlib import Path
 from typing import TypedDict, Annotated
-from config import DATA_DIR, ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL
+
+from config import ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL
 from prompts import *
+from data_sources import get_data_source
 
 from langchain_anthropic import ChatAnthropic
 from langchain_core.tools import tool
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 from langgraph.graph import StateGraph, END
 from langgraph.graph.message import add_messages
-import chromadb
-from chromadb.utils import embedding_functions
-import re
 
 # ---------- Setup ----------
 assert os.environ.get("ANTHROPIC_API_KEY"), "Set ANTHROPIC_API_KEY in your shell first."
 
-with open(DATA_DIR / "users.json") as f:
-    USERS = {u["id"]: u for u in json.load(f)}
-with open(DATA_DIR / "tickets.json") as f:
-    TICKETS = {t["id"]: t for t in json.load(f)}
-with open(DATA_DIR / "code_chunks.json") as f:
-    CODE_CHUNKS = json.load(f)
-with open(DATA_DIR / "synthetic_history.json") as f:
-    HISTORY = json.load(f)
-    HISTORY_BY_ID = {h["id"]: h for h in HISTORY}
-
-INVESTIGATIONS_PATH = DATA_DIR / "investigations.json"
-if not INVESTIGATIONS_PATH.exists():
-    INVESTIGATIONS_PATH.write_text("[]")
-INVESTIGATIONS = json.loads(INVESTIGATIONS_PATH.read_text())
-
-# ---------- RAG ----------
-print("Initializing vector store...")
-_chroma = chromadb.PersistentClient(path="./chroma_db")
-_ef = embedding_functions.SentenceTransformerEmbeddingFunction(
-    model_name="all-MiniLM-L6-v2"
-)
-
-code_collection = _chroma.get_or_create_collection(
-    name="code_chunks",
-    embedding_function=_ef,
-    metadata={"hnsw:space": "cosine"},
-)
-if code_collection.count() == 0:
-    print("Indexing code chunks...")
-    code_collection.upsert(
-        ids=[c["id"] for c in CODE_CHUNKS],
-        documents=[f"{c['file']} :: {c['symbol']}\n\n{c['text']}" for c in CODE_CHUNKS],
-    )
-else:
-    print(f"Loaded {code_collection.count()} indexed code chunks.")
-
-history_collection = _chroma.get_or_create_collection(
-    name="project_history",
-    embedding_function=_ef,
-    metadata={"hnsw:space": "cosine"},
-)
-if history_collection.count() == 0:
-    print("Indexing project history...")
-    history_collection.upsert(
-        ids=[h["id"] for h in HISTORY],
-        documents=[f"{h['title']}\n\n{h['body']}" for h in HISTORY],
-    )
-else:
-    print(f"Loaded {history_collection.count()} project history items.")
-
-print(f"  indexed {len(CODE_CHUNKS)} code chunks, {len(HISTORY)} history items.")
-
+ds = get_data_source()
 model = ChatAnthropic(model="claude-haiku-4-5", temperature=0)
 # model = ChatAnthropic(model="claude-sonnet-4-6", temperature=0)
 
 
 # ---------- Tools ----------
-@tool
-def get_ticket(ticket_id: str) -> str:
-    """Look up the raw text of a ticket by its ID"""
-    ticket = TICKETS.get(ticket_id)
-    if not ticket:
-        return f"No ticket found with ID {ticket_id}."
-    return (
-        f"[{ticket['id']}] {ticket['title']}\n"
-        f"Reporter: {ticket['reporter']} | Assigned to: {ticket['assigned_to']} | Status: {ticket['status']}\n\n"
-        f"{ticket['body']}"
-    )
+# These are thin wrappers: they format the data_source's return values into
+# the strings the LLM will read. The actual retrieval logic lives in
+# data_sources.py, not here.
 
 
 @tool
@@ -97,14 +53,12 @@ def search_code(query: str, n_results: int = 4) -> str:
     Do NOT use this for questions about past bugs, fixes, or whether something
     was already reported -- use search_project_history for that instead.
     """
-    results = code_collection.query(query_texts=[query], n_results=n_results)
-    docs = results["documents"][0]
-    ids = results["ids"][0]
-    if not docs:
+    results = ds.search_code(query, n_results=n_results)
+    if not results:
         return "No relevant code found for that query."
     out = []
-    for cid, doc in zip(ids, docs):
-        out.append(f"--- {cid} ---\n{doc}")
+    for r in results:
+        out.append(f"--- {r['id']} ---\n{r['text']}")
     return "\n\n".join(out)
 
 
@@ -119,14 +73,15 @@ def search_project_history(query: str, n_results: int = 4) -> str:
     Do NOT use this to look up what the code currently does -- use
     search_code for that instead.
     """
-    results = history_collection.query(query_texts=[query], n_results=n_results)
-    ids = results["ids"][0]
-    if not ids:
+    results = ds.search_knowledge(query, n_results=n_results)
+    if not results:
         return "No related history found for that query."
     out = []
-    for hid in ids:
-        h = HISTORY_BY_ID[hid]
-        line = f"[{h['id']}] ({h['type']}, {h['status']}, {h['date']}) {h['title']}\n{h['body']}"
+    for h in results:
+        line = (
+            f"[{h['id']}] ({h.get('type', 'doc')}, {h.get('status', 'n/a')}, "
+            f"{h.get('date', 'n/a')}) {h['title']}\n{h['body']}"
+        )
         if h.get("resolved_by"):
             line += f"\n  -> resolved_by: {h['resolved_by']}"
         if h.get("closes"):
@@ -135,33 +90,6 @@ def search_project_history(query: str, n_results: int = 4) -> str:
             line += f"\n  -> comment on: {h['parent']}"
         out.append(line)
     return "\n\n".join(out)
-
-
-@tool
-def post_investigation_note(ticket_id: str, user_id: str, brief_markdown: str) -> str:
-    """Save the completed investigation brief onto the ticket record. Any
-    developer assigned to the ticket, or a maintainer, may do this. This is
-    the agent's one state-changing action for the investigate flow.
-    """
-    ticket = TICKETS.get(ticket_id)
-    user = USERS.get(user_id)
-    if not ticket:
-        return f"No ticket found with ID {ticket_id}."
-    if not user:
-        return f"Unknown user {user_id}."
-    if user["role"] != "maintainer" and ticket["assigned_to"] != user_id:
-        return (
-            f"Permission denied: {user['name']} is not assigned to {ticket_id} "
-            f"and is not a maintainer, so cannot post an investigation note on it."
-        )
-    record = {
-        "ticket_id": ticket_id,
-        "posted_by": user_id,
-        "brief": brief_markdown,
-    }
-    INVESTIGATIONS.append(record)
-    INVESTIGATIONS_PATH.write_text(json.dumps(INVESTIGATIONS, indent=2))
-    return f"Investigation brief saved on {ticket_id}."
 
 
 TOOLS = [search_code, search_project_history]
@@ -214,7 +142,8 @@ def load_ticket(state: AgentState) -> dict:
     """ticket authorization + loading step"""
     text = state["messages"][-1].content
     ticket_id = _extract_ticket_id(text)
-    if not ticket_id or ticket_id not in TICKETS:
+    ticket = ds.get_ticket(ticket_id) if ticket_id else None
+    if not ticket:
         return {
             "messages": [
                 AIMessage(
@@ -226,8 +155,7 @@ def load_ticket(state: AgentState) -> dict:
             ],
             "auth_error": "no_ticket",
         }
-    ticket = TICKETS[ticket_id]
-    user = USERS.get(state["user_id"])
+    user = ds.get_user(state["user_id"])
     if (
         user
         and user["role"] != "maintainer"
@@ -237,7 +165,7 @@ def load_ticket(state: AgentState) -> dict:
             "messages": [
                 AIMessage(
                     content=(
-                        f"{ticket_id} is assigned to someone else, and only the assignee "
+                        f"{ticket['id']} is assigned to someone else, and only the assignee "
                         f"or a maintainer can trigger an investigation on it."
                     )
                 )
@@ -245,7 +173,7 @@ def load_ticket(state: AgentState) -> dict:
             "auth_error": "forbidden",
         }
     return {
-        "ticket_id": ticket_id,
+        "ticket_id": ticket["id"],
         "ticket_text": f"{ticket['title']}\n\n{ticket['body']}",
         "auth_error": "",
     }
@@ -414,13 +342,19 @@ def compose_brief(state: AgentState) -> dict:
         lines.append("")
     brief = "\n".join(lines).strip()
 
-    note = post_investigation_note.invoke(
-        {
-            "ticket_id": state["ticket_id"],
-            "user_id": state["user_id"],
-            "brief_markdown": brief,
-        }
-    )
+    # Authority check + save via data_sources
+    user = ds.get_user(state["user_id"])
+    ticket = ds.get_ticket(state["ticket_id"])
+    if not user or not ticket:
+        note = "Could not save investigation (user or ticket not found)."
+    elif user["role"] != "maintainer" and ticket["assigned_to"] != state["user_id"]:
+        note = (
+            f"Permission denied: {user['name']} is not assigned to "
+            f"{state['ticket_id']} and is not a maintainer."
+        )
+    else:
+        note = ds.save_investigation(state["ticket_id"], state["user_id"], brief)
+
     return {"messages": [AIMessage(content=brief + f"\n\n_{note}_")]}
 
 
@@ -447,18 +381,20 @@ def answer_codebase_question(state: AgentState) -> dict:
 def answer_status(state: AgentState) -> dict:
     text = state["messages"][-1].content
     ticket_id = _extract_ticket_id(text)
-    matches = [r for r in INVESTIGATIONS if r["ticket_id"] == ticket_id]
-    if not matches:
+    investigation = ds.get_investigation(ticket_id) if ticket_id else None
+    if not investigation:
         content = f"No saved investigation found for {ticket_id or 'that ticket'} yet."
     else:
-        content = matches[-1]["brief"]
+        content = investigation["brief"]
     return {"messages": [AIMessage(content=content)]}
 
 
 def route_intent(state: AgentState) -> str:
-    return {"INVESTIGATE": "load_ticket", "STATUS": "status", "CODE_QA": "code_qa"}.get(
-        state["intent"], "other"
-    )
+    return {
+        "INVESTIGATE": "load_ticket",
+        "STATUS": "status",
+        "CODE_QA": "code_qa",
+    }.get(state["intent"], "other")
 
 
 def answer_other(state: AgentState) -> dict:
@@ -501,7 +437,9 @@ graph.add_conditional_edges(
     },
 )
 graph.add_conditional_edges(
-    "load_ticket", route_after_load, {"blocked": END, "decompose": "decompose_ticket"}
+    "load_ticket",
+    route_after_load,
+    {"blocked": END, "decompose": "decompose_ticket"},
 )
 graph.add_edge("decompose_ticket", "pick_question")
 graph.add_conditional_edges(
