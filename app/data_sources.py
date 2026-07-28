@@ -172,10 +172,18 @@ class JsonDataSource(DataSource):
 
     # -- Knowledge / history search --
     def search_knowledge(self, query: str, n_results: int = 4) -> list[dict]:
-        results = self._history_col.query(query_texts=[query], n_results=n_results)
+        results = self._history_col.query(
+            query_texts=[query],
+            n_results=n_results,
+            include=["documents", "distances"],
+        )
         ids = results["ids"][0]
+        distances = results["distances"][0]
         out = []
-        for hid in ids:
+        for hid, dist in zip(ids, distances):
+            # Cosine distance > 0.5 means very weak match — skip it
+            if dist > 0.5:
+                continue
             h = self._history_by_id.get(hid)
             if h:
                 out.append(dict(h))
