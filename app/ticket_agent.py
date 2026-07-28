@@ -34,8 +34,8 @@ from langgraph.graph.message import add_messages
 assert os.environ.get("ANTHROPIC_API_KEY"), "Set ANTHROPIC_API_KEY in your shell first."
 
 ds = get_data_source()
-model = ChatAnthropic(model="claude-haiku-4-5", temperature=0)
-# model = ChatAnthropic(model="claude-sonnet-4-6", temperature=0)
+# model = ChatAnthropic(model="claude-haiku-4-5", temperature=0)
+model = ChatAnthropic(model="claude-sonnet-4-6", temperature=0)
 
 
 # ---------- Tools ----------
@@ -287,22 +287,67 @@ def run_tools(state: AgentState) -> dict:
 def evaluate_question(state: AgentState) -> dict:
     q = dict(state["open_questions"][state["q_idx"]])
     q["attempts"] += 1
-    response = model.invoke(state["scratch"] + [HumanMessage(content=EVALUATE_PROMPT)])
+    response = model.invoke(
+        state["scratch"] + [HumanMessage(content=EVALUATE_PROMPT)]
+    )
     lines = response.content.strip().splitlines()
     verdict = lines[0].strip().upper() if lines else "CONTINUE"
     summary = lines[1].strip() if len(lines) > 1 else ""
 
+    # -----------------------------------------------------------
+    # If the model gave a summary, use it. If not, extract what
+    # the tool actually returned — because the tool results are
+    # real evidence regardless of what verdict the model gave.
+    # The only difference is framing: RESOLVED evidence proves
+    # the answer; DEAD_END evidence shows what was searched.
+    # -----------------------------------------------------------
+    if not summary:
+        # First, try to get the tool result (what was actually found)
+        tool_evidence = ""
+        for msg in reversed(state["scratch"]):
+            if isinstance(msg, ToolMessage):
+                raw = msg.content.strip()
+                tool_evidence = raw[:300] + ("..." if len(raw) > 300 else "")
+                break
+
+        # Then get what was searched (for dead-end framing)
+        search_description = ""
+        for msg in reversed(state["scratch"]):
+            if hasattr(msg, "tool_calls") and msg.tool_calls:
+                tool_name = msg.tool_calls[0]["name"]
+                query = msg.tool_calls[0]["args"].get("query", "")
+                search_description = f"Searched {tool_name} for '{query}'"
+                break
+
+        if "RESOLVED" in verdict:
+            summary = tool_evidence or "RESOLVED (no details provided)"
+        elif "DEAD_END" in verdict:
+            if tool_evidence and "No relevant" not in tool_evidence and "No related" not in tool_evidence:
+                # Tool returned something but it wasn't relevant
+                summary = f"{search_description} — results not relevant to this question."
+            else:
+                summary = f"{search_description} — no relevant results."
+        else:
+            # CONTINUE — still show what was found so far, because if
+            # this is the last attempt and we get forced to dead_end,
+            # the evidence needs to be visible in the brief.
+            summary = tool_evidence or ""
+
+    # -----------------------------------------------------------
+    # Verdict logic
+    # -----------------------------------------------------------
     exhausted = (
-        q["attempts"] >= MAX_ATTEMPTS_PER_Q or state["total_steps"] >= MAX_TOTAL_STEPS
+        q["attempts"] >= MAX_ATTEMPTS_PER_Q
+        or state["total_steps"] >= MAX_TOTAL_STEPS
     )
     if "RESOLVED" in verdict:
         q["status"] = "resolved"
     elif exhausted:
         q["status"] = "dead_end"
-        if "DEAD_END" not in verdict and not summary:
+        if not summary:
             summary = f"No conclusive evidence after {q['attempts']} attempt(s)."
     else:
-        q["status"] = "unresolved"  # loop again, try a different angle
+        q["status"] = "unresolved"
     q["evidence"].append(summary or verdict)
 
     questions = list(state["open_questions"])
