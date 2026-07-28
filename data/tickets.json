@@ -1,0 +1,216 @@
+[
+  {
+    "id": "TICKET-1001",
+    "title": "Credentials showing up on the wrong host after redirect",
+    "body": "A customer reported that when their API integration gets redirected (some kind of load balancer or auth proxy redirect), their Authorization header seems to show up on requests to a completely different host than the one they called. Possibly a caching issue? Can someone check if this is still happening?",
+    "assigned_to": "U001",
+    "reporter": "support-team",
+    "status": "open",
+    "designed_for": "multi-hop + prior-context match: should find H-201/H-202 and report this looks like a previously-fixed issue, worth confirming no regression rather than treating it as new."
+  },
+  {
+    "id": "TICKET-1002",
+    "title": "Retries breaking on chunked uploads with our custom adapter",
+    "body": "Since we started using our own transport adapter for uploads, retries fail with some kind of rewind error. Not sure if this is a requests bug or something on our end.",
+    "assigned_to": "U001",
+    "reporter": "platform-team",
+    "status": "open",
+    "designed_for": "prior-context match with a twist: H-203/H-204 show this exact shape was investigated before and closed as working-as-intended (adapter body wasn't seekable), not a library bug."
+  },
+  {
+    "id": "TICKET-1003",
+    "title": "Session timeout not being respected on some requests",
+    "body": "We configure a default timeout on our shared Session object, but some outbound calls seem to hang longer than that default. Need to figure out where the effective timeout is actually coming from.",
+    "assigned_to": "U002",
+    "reporter": "infra-oncall",
+    "status": "open",
+    "designed_for": "genuine multi-hop: code search across sessions.py (merge_environment_settings, merge_setting) plus a matching OPEN prior issue (H-205) that hasn't been root-caused -- correct answer is 'related known issue, still unresolved' not a confident fix."
+  },
+  {
+    "id": "TICKET-1004",
+    "title": "Double check this isn't the same thing as the fix from last quarter",
+    "body": "Getting reports that sound similar to something we patched a few months back around request bodies and retries. Can you confirm this ticket is a duplicate of that old fix and close it if so?",
+    "assigned_to": "U001",
+    "reporter": "eng-manager",
+    "status": "open",
+    "designed_for": "genuine dead end: no matching historical PR/issue exists for this vague description in the frozen snapshot -- correct behavior is to say 'no matching prior fix found' rather than inventing one."
+  },
+  {
+    "id": "TICKET-1005",
+    "title": "Update CaseInsensitiveDict in models.py to support case-preserving iteration",
+    "body": "CaseInsensitiveDict (defined in models.py) needs a small change so iterating over keys preserves original casing instead of lowercasing them.",
+    "assigned_to": "U002",
+    "reporter": "product-manager",
+    "status": "open",
+    "designed_for": "minor drift / wrong claim: CaseInsensitiveDict actually lives in structures.py, not models.py -- code search should surface the correction."
+  },
+  {
+    "id": "TICKET-1006",
+    "title": "Expose a way to check if a response is a redirect",
+    "body": "We need a simple way to tell if a Response object represents a redirect, including permanent redirects (308).",
+    "assigned_to": "U001",
+    "reporter": "product-manager",
+    "status": "open",
+    "designed_for": "straightforward/clear case: is_redirect and is_permanent_redirect already exist in models.py (see H-206) -- agent should find this already implemented, not propose building it from scratch."
+  },
+  {
+    "id": "TICKET-2001",
+    "title": "Cookie jar seems to lose cookies between redirects",
+    "body": "When our integration follows a redirect chain, cookies set by the first response seem to disappear by the third hop. We think there might be a bug in cookie handling during redirects.",
+    "assigned_to": "U001",
+    "reporter": "platform-team",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2002",
+    "title": "HTTPDigestAuth implementation in sessions.py needs a fix",
+    "body": "The HTTPDigestAuth class in sessions.py has a bug in how it computes the digest response hash. Need someone to look at it.",
+    "assigned_to": "U001",
+    "reporter": "security-team",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2003",
+    "title": "rewind_body in adapters.py throws on streaming uploads",
+    "body": "The rewind_body function in adapters.py is failing when we try to retry a streaming upload. We need to understand why it can't rewind our file-like object.",
+    "assigned_to": "U001",
+    "reporter": "infra-oncall",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2004",
+    "title": "Request encoding seems broken for certain unicode parameters",
+    "body": "Some unicode characters in query parameters are getting double-encoded. Not sure if this is in the URL preparation step or the parameter encoding step.",
+    "assigned_to": "U002",
+    "reporter": "platform-team",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2005",
+    "title": "Timeout issue \u2014 same thing we fixed last month",
+    "body": "Getting reports of requests hanging past the configured timeout again. Pretty sure this is the same bug we fixed last month around session-level timeout defaults.",
+    "assigned_to": "U002",
+    "reporter": "eng-manager",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2006",
+    "title": "Full audit of redirect handling behavior",
+    "body": "We need a complete picture of how the library handles HTTP redirects \u2014 which functions are involved, what security measures exist, and whether there have been any past security issues with redirects.",
+    "assigned_to": "U002",
+    "reporter": "security-team",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2007",
+    "title": "How does the library surface SSL-related errors?",
+    "body": "Our monitoring needs to distinguish SSL failures from other connection errors. Need to understand the exception hierarchy for SSL issues.",
+    "assigned_to": "U001",
+    "reporter": "infra-oncall",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2008",
+    "title": "Request body preparation and retry interaction",
+    "body": "We need to understand how request bodies are prepared and what happens when a retry is attempted with a body that can't be rewound. Multiple components seem involved.",
+    "assigned_to": "U002",
+    "reporter": "platform-team",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2009",
+    "title": "Proxy handling across sessions and utils",
+    "body": "We use a custom proxy setup and need to understand all the places where proxy configuration is read, resolved, or modified.",
+    "assigned_to": "U001",
+    "reporter": "infra-oncall",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2010",
+    "title": "Session serialization for distributed task queue",
+    "body": "We want to pickle Session objects to pass them between workers in our task queue. Need to know if Session supports serialization and what state it preserves.",
+    "assigned_to": "U001",
+    "reporter": "platform-team",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2011",
+    "title": "Add WebSocket upgrade support to Session",
+    "body": "We need the Session class to support WebSocket upgrade requests (101 Switching Protocols). Can someone check if there's any existing support for this or prior discussion?",
+    "assigned_to": "U001",
+    "reporter": "product-manager",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2012",
+    "title": "Investigate async/await support for requests",
+    "body": "Product wants us to add async versions of get/post/put. Has anyone looked into this before? Is there any existing async infrastructure we can build on?",
+    "assigned_to": "U002",
+    "reporter": "eng-manager",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2013",
+    "title": "Retry mechanism configuration",
+    "body": "How do we configure automatic retries? We want to set max retries, backoff, and retry-on-specific-status-codes. Where does this live?",
+    "assigned_to": "U001",
+    "reporter": "platform-team",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2014",
+    "title": "Follow up on PR #999 that fixed the cookie domain leak",
+    "body": "Last quarter someone merged PR #999 which was supposed to fix cookies leaking across domains. Can you verify the fix is still in place?",
+    "assigned_to": "U002",
+    "reporter": "security-team",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2015",
+    "title": "Connection pooling tuning for high-throughput service",
+    "body": "We're hitting connection limits under load. Need to understand how connection pooling is configured and whether we can tune pool size, block behavior, and connection lifetime.",
+    "assigned_to": "U001",
+    "reporter": "infra-oncall",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2016",
+    "title": "Security concern: auth credentials sent to wrong server on 302",
+    "body": "A penetration test flagged that when our service gets a 302 redirect to an external host, the Authorization header from the original request is forwarded to the external server. This seems like a credential leak.",
+    "assigned_to": "U001",
+    "reporter": "security-team",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2017",
+    "title": "Two issues: JSON parsing errors AND request hook ordering",
+    "body": "We're seeing two problems: (1) Response.json() throws an unhelpful error when the response body isn't valid JSON, and (2) our request hooks seem to fire in the wrong order. Can you investigate both?",
+    "assigned_to": "U002",
+    "reporter": "platform-team",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2018",
+    "title": "LookupDict usage and purpose",
+    "body": "Found references to a LookupDict class. The status codes module supposedly uses it but I can't tell what it does or why we have it alongside CaseInsensitiveDict. Are they related?",
+    "assigned_to": "U001",
+    "reporter": "new-hire",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2019",
+    "title": "Check if our default headers include a user agent",
+    "body": "Compliance wants to know what default headers we send on every request, specifically whether we're identifying ourselves with a User-Agent string.",
+    "assigned_to": "U001",
+    "reporter": "compliance-team",
+    "status": "open"
+  },
+  {
+    "id": "TICKET-2020",
+    "title": "Is there a convenience function to make a one-off request without creating a Session?",
+    "body": "New dev here. I keep seeing code that creates a Session just for a single request. Is there a simpler way? Some kind of module-level shortcut?",
+    "assigned_to": "U001",
+    "reporter": "new-hire",
+    "status": "open"
+  }
+]

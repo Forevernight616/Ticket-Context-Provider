@@ -1,0 +1,14 @@
+[
+  {
+    "id": "U001",
+    "name": "Alex Kim",
+    "role": "developer",
+    "note": "Can investigate tickets assigned to them. Cannot mark a dead-end as final -- needs a maintainer to confirm."
+  },
+  {
+    "id": "U002",
+    "name": "Priya Shah",
+    "role": "maintainer",
+    "note": "Can investigate any ticket, and can confirm a dead-end (mark it as needing human follow-up) as final."
+  }
+]

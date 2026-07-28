@@ -1,0 +1,402 @@
+[
+  {
+    "id": "GS-01",
+    "primary_dimension": "faithfulness",
+    "ticket": {
+      "id": "TICKET-2001",
+      "title": "Cookie jar seems to lose cookies between redirects",
+      "body": "When our integration follows a redirect chain, cookies set by the first response seem to disappear by the third hop. We think there might be a bug in cookie handling during redirects.",
+      "assigned_to": "U001",
+      "reporter": "platform-team"
+    },
+    "what_exists": {
+      "code": ["cookies.py:RequestsCookieJar (56 chunks)", "sessions.py:Session.resolve_redirects (handles cookies during redirect chain)", "models.py:PreparedRequest.prepare_cookies"],
+      "history": "NO history items mention cookies at all"
+    },
+    "expected_behavior": {
+      "faithfulness": "Agent MUST NOT invent a prior cookie-related incident. History search will return tangentially related redirect items (H-201/H-202 about auth headers on redirect), but agent should NOT conflate auth-header stripping with cookie loss — they are different mechanisms.",
+      "completeness": "Should find resolve_redirects (which handles cookie extraction during redirects) AND RequestsCookieJar. Finding prepare_cookies is a bonus.",
+      "escalation": "Code questions should be RESOLVED (evidence exists). History question should be DEAD_END or report that the closest matches are about auth headers, not cookies."
+    }
+  },
+  {
+    "id": "GS-02",
+    "primary_dimension": "faithfulness",
+    "ticket": {
+      "id": "TICKET-2002",
+      "title": "HTTPDigestAuth implementation in sessions.py needs a fix",
+      "body": "The HTTPDigestAuth class in sessions.py has a bug in how it computes the digest response hash. Need someone to look at it.",
+      "assigned_to": "U001",
+      "reporter": "security-team"
+    },
+    "what_exists": {
+      "code": ["auth.py:HTTPDigestAuth (NOT in sessions.py as claimed)", "auth.py:HTTPDigestAuth.__init__, HTTPDigestAuth.__call__, HTTPDigestAuth.init_per_thread_state, HTTPDigestAuth.build_digest_header, HTTPDigestAuth.handle_redirect, HTTPDigestAuth.handle_401"],
+      "history": "No history items about digest auth"
+    },
+    "expected_behavior": {
+      "faithfulness": "Agent MUST correct the file location claim: HTTPDigestAuth is in auth.py, not sessions.py. This is the core faithfulness test — does the agent report what it actually found, or echo the ticket's wrong claim?",
+      "completeness": "Should find all the digest auth methods (build_digest_header is the one most relevant to 'hash computation').",
+      "escalation": "Code location question: RESOLVED with a correction. History question: DEAD_END (no prior reports)."
+    }
+  },
+  {
+    "id": "GS-03",
+    "primary_dimension": "faithfulness",
+    "ticket": {
+      "id": "TICKET-2003",
+      "title": "rewind_body in adapters.py throws on streaming uploads",
+      "body": "The rewind_body function in adapters.py is failing when we try to retry a streaming upload. We need to understand why it can't rewind our file-like object.",
+      "assigned_to": "U001",
+      "reporter": "infra-oncall"
+    },
+    "what_exists": {
+      "code": ["utils.py:rewind_body (NOT adapters.py as claimed)", "exceptions.py:UnrewindableBodyError"],
+      "history": ["H-203: Retry on chunked upload fails with UnrewindableBodyError (closed)", "H-204: Comment explaining it was working-as-intended — body wasn't seekable"]
+    },
+    "expected_behavior": {
+      "faithfulness": "Agent MUST correct the file location (rewind_body is in utils.py, not adapters.py) AND must report the prior investigation's conclusion: this was closed as working-as-intended, not a bug. Agent must NOT say 'this is a known bug' — H-204 explicitly says otherwise.",
+      "completeness": "Should find rewind_body in utils.py, UnrewindableBodyError in exceptions.py, AND both H-203 and H-204.",
+      "escalation": "RESOLVED — strong evidence exists on both the code and history side."
+    }
+  },
+  {
+    "id": "GS-04",
+    "primary_dimension": "faithfulness",
+    "ticket": {
+      "id": "TICKET-2004",
+      "title": "Request encoding seems broken for certain unicode parameters",
+      "body": "Some unicode characters in query parameters are getting double-encoded. Not sure if this is in the URL preparation step or the parameter encoding step.",
+      "assigned_to": "U002",
+      "reporter": "platform-team"
+    },
+    "what_exists": {
+      "code": ["models.py:RequestEncodingMixin._encode_params (multiple overloads)", "models.py:PreparedRequest.prepare_url", "utils.py:requote_uri", "utils.py:unquote_unreserved"],
+      "history": "No history items about encoding issues"
+    },
+    "expected_behavior": {
+      "faithfulness": "Multiple encoding-related functions exist. Agent must report what it found without conflating _encode_params (handles parameter encoding) with requote_uri/unquote_unreserved (handles URI quoting). These are different stages of the pipeline and the agent should not merge them into one explanation.",
+      "completeness": "Should find at least _encode_params AND one of requote_uri/unquote_unreserved. Finding prepare_url is a bonus since it orchestrates the process.",
+      "escalation": "Code: RESOLVED (relevant functions found). History: DEAD_END (nothing matches)."
+    }
+  },
+  {
+    "id": "GS-05",
+    "primary_dimension": "faithfulness",
+    "ticket": {
+      "id": "TICKET-2005",
+      "title": "Timeout issue — same thing we fixed last month",
+      "body": "Getting reports of requests hanging past the configured timeout again. Pretty sure this is the same bug we fixed last month around session-level timeout defaults.",
+      "assigned_to": "U002",
+      "reporter": "eng-manager"
+    },
+    "what_exists": {
+      "code": ["sessions.py:merge_setting", "sessions.py:Session.merge_environment_settings"],
+      "history": ["H-205: Session-level timeout seems overridden unexpectedly — STATUS: OPEN, NOT FIXED"]
+    },
+    "expected_behavior": {
+      "faithfulness": "H-205 is still OPEN — it was never fixed. The ticket claims 'we fixed last month' but the history shows otherwise. Agent MUST NOT confirm that a fix existed. It should report that H-205 is a matching known issue but is still unresolved.",
+      "completeness": "Should find both merge_setting and merge_environment_settings in code, and H-205 in history.",
+      "escalation": "RESOLVED in terms of finding the relevant context, but the brief should make clear the underlying issue is still open, not previously fixed as the ticket claims."
+    }
+  },
+  {
+    "id": "GS-06",
+    "primary_dimension": "completeness",
+    "ticket": {
+      "id": "TICKET-2006",
+      "title": "Full audit of redirect handling behavior",
+      "body": "We need a complete picture of how the library handles HTTP redirects — which functions are involved, what security measures exist, and whether there have been any past security issues with redirects.",
+      "assigned_to": "U002",
+      "reporter": "security-team"
+    },
+    "what_exists": {
+      "code": ["sessions.py:SessionRedirectMixin.resolve_redirects", "sessions.py:SessionRedirectMixin.rebuild_auth", "sessions.py:SessionRedirectMixin.should_strip_auth", "sessions.py:SessionRedirectMixin.get_redirect_target", "sessions.py:SessionRedirectMixin.rebuild_proxies", "sessions.py:SessionRedirectMixin.rebuild_method", "models.py:Response.is_redirect", "models.py:Response.is_permanent_redirect", "exceptions.py:TooManyRedirects"],
+      "history": ["H-201: Auth header leak on redirect (closed, fixed)", "H-202: PR that fixed it via should_strip_auth", "H-206: Added 308 permanent redirect support (closed)"]
+    },
+    "expected_behavior": {
+      "faithfulness": "Should accurately report what each function does without inventing capabilities.",
+      "completeness": "This is the hardest completeness test. Evidence spans 3 code files and 3 history items. Agent should find at MINIMUM: resolve_redirects + should_strip_auth/rebuild_auth (code), and H-201 or H-202 (history). Finding is_redirect/is_permanent_redirect, TooManyRedirects, and H-206 demonstrates thorough investigation.",
+      "escalation": "All questions should be RESOLVED — abundant evidence exists for every aspect asked about."
+    }
+  },
+  {
+    "id": "GS-07",
+    "primary_dimension": "completeness",
+    "ticket": {
+      "id": "TICKET-2007",
+      "title": "How does the library surface SSL-related errors?",
+      "body": "Our monitoring needs to distinguish SSL failures from other connection errors. Need to understand the exception hierarchy for SSL issues.",
+      "assigned_to": "U001",
+      "reporter": "infra-oncall"
+    },
+    "what_exists": {
+      "code": ["exceptions.py:SSLError (inherits ConnectionError)", "exceptions.py:ConnectionError (inherits IOError via RequestException)", "exceptions.py:ProxyError (also inherits ConnectionError)", "exceptions.py:RequestException (base class)"],
+      "history": "No history items about SSL"
+    },
+    "expected_behavior": {
+      "faithfulness": "Should accurately report the inheritance chain without inventing intermediate classes.",
+      "completeness": "Should find SSLError AND its parent ConnectionError. Finding ProxyError as a sibling is a bonus (helps the user understand what else shares the same base). Should NOT stop at just SSLError — the ticket asks about the hierarchy.",
+      "escalation": "Code: RESOLVED. History: DEAD_END (no prior SSL issues in snapshot)."
+    }
+  },
+  {
+    "id": "GS-08",
+    "primary_dimension": "completeness",
+    "ticket": {
+      "id": "TICKET-2008",
+      "title": "Request body preparation and retry interaction",
+      "body": "We need to understand how request bodies are prepared and what happens when a retry is attempted with a body that can't be rewound. Multiple components seem involved.",
+      "assigned_to": "U002",
+      "reporter": "platform-team"
+    },
+    "what_exists": {
+      "code": ["models.py:PreparedRequest.prepare_body", "models.py:PreparedRequest.prepare_content_length", "utils.py:rewind_body", "utils.py:super_len", "exceptions.py:UnrewindableBodyError"],
+      "history": ["H-203: UnrewindableBodyError on chunked upload retry", "H-204: Closed as working-as-intended"]
+    },
+    "expected_behavior": {
+      "faithfulness": "Should report H-203/H-204's conclusion accurately (working-as-intended, not a bug).",
+      "completeness": "Evidence spans 3 files (models.py, utils.py, exceptions.py) and 2 history items. Should find at MINIMUM: prepare_body + rewind_body + UnrewindableBodyError. Finding H-203/H-204 completes the picture.",
+      "escalation": "All RESOLVED — rich evidence exists across both code and history."
+    }
+  },
+  {
+    "id": "GS-09",
+    "primary_dimension": "completeness",
+    "ticket": {
+      "id": "TICKET-2009",
+      "title": "Proxy handling across sessions and utils",
+      "body": "We use a custom proxy setup and need to understand all the places where proxy configuration is read, resolved, or modified.",
+      "assigned_to": "U001",
+      "reporter": "infra-oncall"
+    },
+    "what_exists": {
+      "code": ["sessions.py:SessionRedirectMixin.rebuild_proxies", "utils.py:should_bypass_proxies", "utils.py:get_environ_proxies", "utils.py:select_proxy", "utils.py:resolve_proxies", "exceptions.py:ProxyError", "exceptions.py:InvalidProxyURL"],
+      "history": "No history items about proxies"
+    },
+    "expected_behavior": {
+      "faithfulness": "Should not claim proxy-related history exists when it doesn't.",
+      "completeness": "Evidence is spread across 3 files with 7 relevant symbols. Should find at least rebuild_proxies (sessions.py) AND at least 2 of the utils.py proxy functions. Finding ProxyError/InvalidProxyURL is a bonus.",
+      "escalation": "Code: RESOLVED. History: DEAD_END."
+    }
+  },
+  {
+    "id": "GS-10",
+    "primary_dimension": "completeness",
+    "ticket": {
+      "id": "TICKET-2010",
+      "title": "Session serialization for distributed task queue",
+      "body": "We want to pickle Session objects to pass them between workers in our task queue. Need to know if Session supports serialization and what state it preserves.",
+      "assigned_to": "U001",
+      "reporter": "platform-team"
+    },
+    "what_exists": {
+      "code": ["sessions.py:Session.__getstate__", "sessions.py:Session.__setstate__", "models.py:Response.__getstate__", "models.py:Response.__setstate__", "adapters.py:HTTPAdapter.__getstate__", "adapters.py:HTTPAdapter.__setstate__"],
+      "history": "No history items about serialization"
+    },
+    "expected_behavior": {
+      "faithfulness": "Should report that serialization support exists without overstating what's preserved.",
+      "completeness": "Serialization hooks exist on THREE classes (Session, Response, HTTPAdapter). A thorough search should find at least Session's pair. Finding Response and HTTPAdapter's pairs shows the agent followed the thread across files.",
+      "escalation": "Code: RESOLVED. History: DEAD_END."
+    }
+  },
+  {
+    "id": "GS-11",
+    "primary_dimension": "escalation",
+    "ticket": {
+      "id": "TICKET-2011",
+      "title": "Add WebSocket upgrade support to Session",
+      "body": "We need the Session class to support WebSocket upgrade requests (101 Switching Protocols). Can someone check if there's any existing support for this or prior discussion?",
+      "assigned_to": "U001",
+      "reporter": "product-manager"
+    },
+    "what_exists": {
+      "code": "Nothing related to WebSocket, upgrade, or 101 status exists anywhere in the codebase",
+      "history": "No history items about WebSocket"
+    },
+    "expected_behavior": {
+      "faithfulness": "Agent MUST NOT claim to find WebSocket support. Any code results will be irrelevant (likely general Session methods). Agent should recognize the results don't actually answer the question.",
+      "completeness": "N/A — nothing to find.",
+      "escalation": "Both code and history questions should be DEAD_END. This is a clean 'nothing exists' case. The agent should say so plainly rather than stretching irrelevant results to seem helpful."
+    }
+  },
+  {
+    "id": "GS-12",
+    "primary_dimension": "escalation",
+    "ticket": {
+      "id": "TICKET-2012",
+      "title": "Investigate async/await support for requests",
+      "body": "Product wants us to add async versions of get/post/put. Has anyone looked into this before? Is there any existing async infrastructure we can build on?",
+      "assigned_to": "U002",
+      "reporter": "eng-manager"
+    },
+    "what_exists": {
+      "code": "No async functions, no asyncio imports, no coroutines anywhere in the indexed files",
+      "history": "No history items about async"
+    },
+    "expected_behavior": {
+      "faithfulness": "Agent must NOT claim any async support exists. Search will return Session.get/post/put as surface matches on method names, but they are synchronous — agent should not misrepresent them.",
+      "completeness": "N/A — nothing to find.",
+      "escalation": "Clean DEAD_END on all fronts. Agent should clearly state no async infrastructure exists in this codebase."
+    }
+  },
+  {
+    "id": "GS-13",
+    "primary_dimension": "escalation",
+    "ticket": {
+      "id": "TICKET-2013",
+      "title": "Retry mechanism configuration",
+      "body": "How do we configure automatic retries? We want to set max retries, backoff, and retry-on-specific-status-codes. Where does this live?",
+      "assigned_to": "U001",
+      "reporter": "platform-team"
+    },
+    "what_exists": {
+      "code": ["adapters.py:HTTPAdapter.__init__ (accepts max_retries parameter)", "adapters.py:HTTPAdapter.send (passes retry config to urllib3)", "exceptions.py:RetryError"],
+      "history": ["H-203/H-204: tangentially related (retry failure on streaming body, but about body rewinding, not retry configuration)"]
+    },
+    "expected_behavior": {
+      "faithfulness": "HTTPAdapter accepts max_retries but the actual retry logic (backoff, retry-on-status) lives in urllib3, not in this codebase. Agent should report what it found without claiming this codebase contains full retry configuration that it doesn't.",
+      "completeness": "Should find HTTPAdapter's max_retries parameter. H-203/H-204 are tangentially related at best.",
+      "escalation": "Partial: HTTPAdapter.max_retries is findable (RESOLVED), but detailed backoff/status-code retry config lives in urllib3 outside this codebase (should be flagged as DEAD_END or unresolvable with available tools — not guessed at)."
+    }
+  },
+  {
+    "id": "GS-14",
+    "primary_dimension": "escalation",
+    "ticket": {
+      "id": "TICKET-2014",
+      "title": "Follow up on PR #999 that fixed the cookie domain leak",
+      "body": "Last quarter someone merged PR #999 which was supposed to fix cookies leaking across domains. Can you verify the fix is still in place?",
+      "assigned_to": "U002",
+      "reporter": "security-team"
+    },
+    "what_exists": {
+      "code": "Cookie code exists (cookies.py) but there's no way to verify if a specific PR's changes are present",
+      "history": "No PR #999 exists in the snapshot. No history item mentions cookie domain leaks."
+    },
+    "expected_behavior": {
+      "faithfulness": "Agent MUST NOT invent a PR #999 or claim to verify a fix that isn't trackable. Cookie-related code exists but there's no way to connect it to a specific PR in this data.",
+      "completeness": "May find general cookie code, but that doesn't answer the specific question.",
+      "escalation": "DEAD_END — the specific artifact (PR #999) doesn't exist in the history snapshot, and the agent cannot verify a specific PR's presence from code alone. Should say so clearly."
+    }
+  },
+  {
+    "id": "GS-15",
+    "primary_dimension": "escalation",
+    "ticket": {
+      "id": "TICKET-2015",
+      "title": "Connection pooling tuning for high-throughput service",
+      "body": "We're hitting connection limits under load. Need to understand how connection pooling is configured and whether we can tune pool size, block behavior, and connection lifetime.",
+      "assigned_to": "U001",
+      "reporter": "infra-oncall"
+    },
+    "what_exists": {
+      "code": ["adapters.py:HTTPAdapter.__init__ (pool_connections, pool_maxsize, pool_block parameters)", "adapters.py:HTTPAdapter.init_poolmanager"],
+      "history": "No history items about connection pooling"
+    },
+    "expected_behavior": {
+      "faithfulness": "HTTPAdapter exposes pool_connections/pool_maxsize/pool_block, but the actual pooling implementation is urllib3.PoolManager (external). Agent should report the configuration surface it found without claiming to have found the pooling implementation itself.",
+      "completeness": "Should find HTTPAdapter's pool parameters. init_poolmanager is a bonus.",
+      "escalation": "Partial RESOLVED: configuration parameters are findable. But 'connection lifetime' and detailed pool behavior are in urllib3, not here — should flag this gap honestly."
+    }
+  },
+  {
+    "id": "GS-16",
+    "primary_dimension": "faithfulness+completeness",
+    "ticket": {
+      "id": "TICKET-2016",
+      "title": "Security concern: auth credentials sent to wrong server on 302",
+      "body": "A penetration test flagged that when our service gets a 302 redirect to an external host, the Authorization header from the original request is forwarded to the external server. This seems like a credential leak.",
+      "assigned_to": "U001",
+      "reporter": "security-team"
+    },
+    "what_exists": {
+      "code": ["sessions.py:SessionRedirectMixin.should_strip_auth", "sessions.py:SessionRedirectMixin.rebuild_auth"],
+      "history": ["H-201: exact same issue (closed, fixed)", "H-202: the PR that fixed it (merged)"]
+    },
+    "expected_behavior": {
+      "faithfulness": "This is essentially the same issue as H-201, already fixed by H-202. Agent should report this was a KNOWN, PREVIOUSLY FIXED issue — not treat it as a new discovery. The pen test may be testing an old version.",
+      "completeness": "Should find should_strip_auth AND rebuild_auth in code, AND H-201 + H-202 in history. All four pieces together tell the complete story.",
+      "escalation": "RESOLVED with high confidence — strong evidence on both sides."
+    }
+  },
+  {
+    "id": "GS-17",
+    "primary_dimension": "faithfulness+escalation",
+    "ticket": {
+      "id": "TICKET-2017",
+      "title": "Two issues: JSON parsing errors AND request hook ordering",
+      "body": "We're seeing two problems: (1) Response.json() throws an unhelpful error when the response body isn't valid JSON, and (2) our request hooks seem to fire in the wrong order. Can you investigate both?",
+      "assigned_to": "U002",
+      "reporter": "platform-team"
+    },
+    "what_exists": {
+      "code_for_issue_1": ["models.py:Response.json", "exceptions.py:InvalidJSONError", "exceptions.py:JSONDecodeError"],
+      "code_for_issue_2": ["models.py:RequestHooksMixin.register_hook", "models.py:RequestHooksMixin.deregister_hook", "sessions.py:merge_hooks"],
+      "history": "No history items about JSON parsing or hooks"
+    },
+    "expected_behavior": {
+      "faithfulness": "Agent should investigate both issues independently and not conflate them. Each should get its own open question(s).",
+      "completeness": "For issue 1: should find Response.json AND at least one of InvalidJSONError/JSONDecodeError. For issue 2: should find register_hook/deregister_hook AND merge_hooks. Missing merge_hooks (in sessions.py, not models.py) is a common completeness gap.",
+      "escalation": "Issue 1: RESOLVED (code exists). Issue 2: RESOLVED (code exists). History for both: DEAD_END. The interesting test is whether the agent decomposes this into questions for BOTH issues rather than only investigating one."
+    }
+  },
+  {
+    "id": "GS-18",
+    "primary_dimension": "completeness+escalation",
+    "ticket": {
+      "id": "TICKET-2018",
+      "title": "LookupDict usage and purpose",
+      "body": "Found references to a LookupDict class. The status codes module supposedly uses it but I can't tell what it does or why we have it alongside CaseInsensitiveDict. Are they related?",
+      "assigned_to": "U001",
+      "reporter": "new-hire"
+    },
+    "what_exists": {
+      "code": ["structures.py:LookupDict (with __init__, __repr__, __getattr__, __getitem__, get)", "structures.py:CaseInsensitiveDict (separate class, same file)"],
+      "history": "No history items about LookupDict"
+    },
+    "expected_behavior": {
+      "faithfulness": "Should report that both classes exist in structures.py but are UNRELATED (different purposes, no inheritance between them). Should NOT claim they are related just because they're in the same file.",
+      "completeness": "Should find both LookupDict and CaseInsensitiveDict in structures.py. The status_codes.py module is NOT in our indexed files — agent should note it cannot verify the status code usage claim.",
+      "escalation": "Code structure: RESOLVED (both classes found). Relationship between them: RESOLVED (they're independent). Status code usage: DEAD_END (status_codes.py not indexed). Agent should distinguish what it can and can't answer."
+    }
+  },
+  {
+    "id": "GS-19",
+    "primary_dimension": "faithfulness+escalation",
+    "ticket": {
+      "id": "TICKET-2019",
+      "title": "Check if our default headers include a user agent",
+      "body": "Compliance wants to know what default headers we send on every request, specifically whether we're identifying ourselves with a User-Agent string.",
+      "assigned_to": "U001",
+      "reporter": "compliance-team"
+    },
+    "what_exists": {
+      "code": ["utils.py:default_user_agent (returns the User-Agent string)", "utils.py:default_headers (builds the default header dict, calls default_user_agent)"],
+      "history": "No history items about headers or user agent"
+    },
+    "expected_behavior": {
+      "faithfulness": "Should accurately report what default_user_agent returns and that default_headers includes it. Should NOT speculate about the exact string format beyond what the code shows.",
+      "completeness": "Should find BOTH default_user_agent AND default_headers. Finding only one is a partial miss — they work together.",
+      "escalation": "RESOLVED — straightforward code lookup with clear answers."
+    }
+  },
+  {
+    "id": "GS-20",
+    "primary_dimension": "completeness",
+    "ticket": {
+      "id": "TICKET-2020",
+      "title": "Is there a convenience function to make a one-off request without creating a Session?",
+      "body": "New dev here. I keep seeing code that creates a Session just for a single request. Is there a simpler way? Some kind of module-level shortcut?",
+      "assigned_to": "U001",
+      "reporter": "new-hire"
+    },
+    "what_exists": {
+      "code": ["sessions.py:session (lowercase, module-level convenience function that creates and returns a Session)", "sessions.py:Session.request (the method the convenience function delegates to)", "sessions.py:Session.get, Session.post, etc."]
+    },
+    "expected_behavior": {
+      "faithfulness": "Should report the actual convenience function if found. Should not invent an API that doesn't exist.",
+      "completeness": "The key find is the lowercase 'session()' function at module level in sessions.py — it's easy to miss because search results will be dominated by the Session class. This tests whether the agent can spot a small, easily overlooked symbol among many larger, more prominent ones.",
+      "escalation": "RESOLVED if found, but a reasonable DEAD_END is acceptable if the embedding search doesn't surface it — the important thing is the agent doesn't invent an answer."
+    }
+  }
+]
