@@ -15,7 +15,7 @@ import os, json, uuid, re
 from datetime import date
 from typing import TypedDict, Annotated
 
-from config import ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL
+from config import ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL, model
 from prompts import *
 from data_sources import get_data_source
 
@@ -34,16 +34,8 @@ from langgraph.graph.message import add_messages
 assert os.environ.get("ANTHROPIC_API_KEY"), "Set ANTHROPIC_API_KEY in your shell first."
 
 ds = get_data_source()
-# model = ChatAnthropic(model="claude-haiku-4-5", temperature=0)
-model = ChatAnthropic(model="claude-sonnet-4-6", temperature=0)
-
 
 # ---------- Tools ----------
-# These are thin wrappers: they format the data_source's return values into
-# the strings the LLM will read. The actual retrieval logic lives in
-# data_sources.py, not here.
-
-
 @tool
 def search_code(query: str, n_results: int = 4) -> str:
     """Search the actual codebase (real source, chunked by function/class) for

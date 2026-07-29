@@ -86,7 +86,7 @@ class JsonDataSource(DataSource):
         with open(data_dir / "code_chunks.json") as f:
             self._code_chunks = json.load(f)
 
-        with open(data_dir / "synthetic_history.json") as f:
+        with open(data_dir / "real_history.json") as f:
             history = json.load(f)
             self._history = history
             self._history_by_id = {h["id"]: h for h in history}
