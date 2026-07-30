@@ -21,7 +21,7 @@ ANTHROPIC_BASE_URL = os.getenv("ANTHROPIC_BASE_URL")
 TOKEN = os.getenv("GITHUB_TOKEN")
 
 # Agent model
-model = ChatAnthropic(model="claude-haiku-4-5", temperature=0)
+model = ChatAnthropic(model="claude-sonnet-4-6", temperature=0)
 # Judge model
 judge_model = ChatAnthropic(model="claude-sonnet-4-6", temperature=0)
 # model = ChatAnthropic(model="claude-sonnet-4-6", temperature=0)

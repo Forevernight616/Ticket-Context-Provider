@@ -34,7 +34,6 @@ REPO = "psf/requests"
 BASE = f"https://api.github.com/repos/{REPO}"
 OUT_PATH = DATA_DIR / "real_history.json"
 
-# How many items to pull (adjust if you want more/fewer)
 MAX_ISSUES = 40  # closed issues, sorted by most comments
 MAX_PRS = 20  # merged PRs, sorted by most recently updated
 MAX_COMMENTS = 3  # top N comments per issue/PR (keeps file size sane)
