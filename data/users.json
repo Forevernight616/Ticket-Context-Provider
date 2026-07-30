@@ -1,9 +1,9 @@
 [
   {
     "id": "U001",
-    "name": "Alex Kim",
-    "role": "developer",
-    "note": "Can investigate tickets assigned to them. Cannot mark a dead-end as final -- needs a maintainer to confirm."
+    "name": "Duc Tan Tran",
+    "role": "maintainer",
+    "note": "Can investigate tickets assigned to them"
   },
   {
     "id": "U002",

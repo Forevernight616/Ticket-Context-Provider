@@ -70,6 +70,9 @@ cookies. Results about Session.get() do not resolve a question about
 async support. Match the SPECIFIC topic of the question, not just
 the general area.
 
+Your summary MUST be 1-2 sentences max. State the key finding (function name,
+file, conclusion) without explaining the full implementation chain.
+
 Example good summaries:
   RESOLVED
   rewind_body() is in utils.py (not adapters.py); H-203/H-204 show this was closed as working-as-intended
