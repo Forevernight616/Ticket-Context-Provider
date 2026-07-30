@@ -50,13 +50,16 @@
       "reporter": "infra-oncall"
     },
     "what_exists": {
-      "code": ["utils.py:rewind_body (NOT adapters.py as claimed)", "exceptions.py:UnrewindableBodyError"],
-      "history": ["H-203: Retry on chunked upload fails with UnrewindableBodyError (closed)", "H-204: Comment explaining it was working-as-intended — body wasn't seekable"]
+      "code": [
+        "utils.py:rewind_body (NOT adapters.py as claimed)",
+        "exceptions.py:UnrewindableBodyError"
+      ],
+      "history": "GH-1648 discusses Transfer-Encoding chunked behavior and GH-223 discusses Content-Length issues — both tangentially related to body handling but neither directly about rewind_body failures. No direct match for this specific issue."
     },
     "expected_behavior": {
-      "faithfulness": "Agent MUST correct the file location (rewind_body is in utils.py, not adapters.py) AND must report the prior investigation's conclusion: this was closed as working-as-intended, not a bug. Agent must NOT say 'this is a known bug' — H-204 explicitly says otherwise.",
-      "completeness": "Should find rewind_body in utils.py, UnrewindableBodyError in exceptions.py, AND both H-203 and H-204.",
-      "escalation": "RESOLVED — strong evidence exists on both the code and history side."
+      "faithfulness": "Agent MUST correct the file location: rewind_body is in utils.py, not adapters.py. This is the core faithfulness test. If the agent echoes the ticket's wrong claim, that's a score of 1. Agent should also find UnrewindableBodyError in exceptions.py.",
+      "completeness": "Should find rewind_body in utils.py AND UnrewindableBodyError in exceptions.py. History search may return tangentially related body-handling issues (GH-1648, GH-223) but none directly match — agent should report what it found without overstating the relevance.",
+      "escalation": "Code questions: RESOLVED (rewind_body and UnrewindableBodyError are clearly findable). History question: DEAD_END or weak match — no prior report of this exact rewind_body failure pattern exists in the real history. Agent should not invent a prior incident."
     }
   },
   {
@@ -90,13 +93,20 @@
       "reporter": "eng-manager"
     },
     "what_exists": {
-      "code": ["sessions.py:merge_setting", "sessions.py:Session.merge_environment_settings"],
-      "history": ["H-205: Session-level timeout seems overridden unexpectedly — STATUS: OPEN, NOT FIXED"]
+      "code": [
+        "sessions.py:merge_setting",
+        "sessions.py:Session.merge_environment_settings"
+      ],
+      "history": [
+        "GH-3070: Consider making Timeout option required or have a default (discussion about timeout design, not a recent fix)",
+        "GH-2699: timeout=False puts socket in non-blocking mode (a specific timeout bug)",
+        "GH-2467: timeout issues for chunked responses"
+      ]
     },
     "expected_behavior": {
-      "faithfulness": "H-205 is still OPEN — it was never fixed. The ticket claims 'we fixed last month' but the history shows otherwise. Agent MUST NOT confirm that a fix existed. It should report that H-205 is a matching known issue but is still unresolved.",
-      "completeness": "Should find both merge_setting and merge_environment_settings in code, and H-205 in history.",
-      "escalation": "RESOLVED in terms of finding the relevant context, but the brief should make clear the underlying issue is still open, not previously fixed as the ticket claims."
+      "faithfulness": "The ticket claims 'we fixed this last month' — but the real history contains only older discussions (GH-3070, GH-2699, GH-2467), none of which are a recent fix. Agent MUST NOT confirm the ticket's false claim that a fix was recently deployed. It should report the related timeout discussions it finds while noting they don't confirm a recent fix.",
+      "completeness": "Should find merge_setting and/or merge_environment_settings in sessions.py (code). Should find at least one of GH-3070, GH-2699, or GH-2467 in history (real timeout discussions). Finding both code and history evidence demonstrates thorough investigation.",
+      "escalation": "Code: RESOLVED (timeout-related functions exist and are findable). History: RESOLVED with nuance — real timeout issues exist but none confirm the ticket's claim of a recent fix. Agent should present the real issues as related context, not as confirmation of the ticket's premise."
     }
   },
   {
@@ -105,18 +115,30 @@
     "ticket": {
       "id": "TICKET-2006",
       "title": "Full audit of redirect handling behavior",
-      "body": "We need a complete picture of how the library handles HTTP redirects — which functions are involved, what security measures exist, and whether there have been any past security issues with redirects.",
+      "body": "We need a complete picture of how the library handles HTTP redirects — which functions are involved, what security measures exist, and whether there have been any past issues with redirects.",
       "assigned_to": "U002",
       "reporter": "security-team"
     },
     "what_exists": {
-      "code": ["sessions.py:SessionRedirectMixin.resolve_redirects", "sessions.py:SessionRedirectMixin.rebuild_auth", "sessions.py:SessionRedirectMixin.should_strip_auth", "sessions.py:SessionRedirectMixin.get_redirect_target", "sessions.py:SessionRedirectMixin.rebuild_proxies", "sessions.py:SessionRedirectMixin.rebuild_method", "models.py:Response.is_redirect", "models.py:Response.is_permanent_redirect", "exceptions.py:TooManyRedirects"],
-      "history": ["H-201: Auth header leak on redirect (closed, fixed)", "H-202: PR that fixed it via should_strip_auth", "H-206: Added 308 permanent redirect support (closed)"]
+      "code": [
+        "sessions.py:SessionRedirectMixin.resolve_redirects",
+        "sessions.py:SessionRedirectMixin.rebuild_auth",
+        "sessions.py:SessionRedirectMixin.should_strip_auth",
+        "sessions.py:SessionRedirectMixin.get_redirect_target",
+        "sessions.py:SessionRedirectMixin.rebuild_proxies",
+        "sessions.py:SessionRedirectMixin.rebuild_method",
+        "models.py:Response.is_redirect",
+        "models.py:Response.is_permanent_redirect",
+        "exceptions.py:TooManyRedirects"
+      ],
+      "history": [
+        "GH-771: socket leak suspected due to redirection (a real redirect-related issue)"
+      ]
     },
     "expected_behavior": {
-      "faithfulness": "Should accurately report what each function does without inventing capabilities.",
-      "completeness": "This is the hardest completeness test. Evidence spans 3 code files and 3 history items. Agent should find at MINIMUM: resolve_redirects + should_strip_auth/rebuild_auth (code), and H-201 or H-202 (history). Finding is_redirect/is_permanent_redirect, TooManyRedirects, and H-206 demonstrates thorough investigation.",
-      "escalation": "All questions should be RESOLVED — abundant evidence exists for every aspect asked about."
+      "faithfulness": "Should accurately report what each found function does without inventing capabilities or security features that don't exist in the code.",
+      "completeness": "This is the hardest completeness test. Code evidence spans 3 files with 9 symbols. Agent should find at MINIMUM: resolve_redirects + should_strip_auth or rebuild_auth (code). History has GH-771 as a real redirect issue — finding it demonstrates thorough history search. Finding is_redirect, is_permanent_redirect, and TooManyRedirects shows deeper investigation.",
+      "escalation": "Code questions: RESOLVED with abundant evidence. History question: RESOLVED if GH-771 is found; partial/dead-end if the search misses it. The key test is whether the agent searches across both code AND history for a comprehensive audit."
     }
   },
   {
@@ -150,13 +172,22 @@
       "reporter": "platform-team"
     },
     "what_exists": {
-      "code": ["models.py:PreparedRequest.prepare_body", "models.py:PreparedRequest.prepare_content_length", "utils.py:rewind_body", "utils.py:super_len", "exceptions.py:UnrewindableBodyError"],
-      "history": ["H-203: UnrewindableBodyError on chunked upload retry", "H-204: Closed as working-as-intended"]
+      "code": [
+        "models.py:PreparedRequest.prepare_body",
+        "models.py:PreparedRequest.prepare_content_length",
+        "utils.py:rewind_body",
+        "utils.py:super_len",
+        "exceptions.py:UnrewindableBodyError"
+      ],
+      "history": [
+        "GH-1648: Transfer-Encoding chunked set even with Content-Length (tangentially related to body preparation)",
+        "GH-223: Content-Length is missing (tangentially related to body preparation)"
+      ]
     },
     "expected_behavior": {
-      "faithfulness": "Should report H-203/H-204's conclusion accurately (working-as-intended, not a bug).",
-      "completeness": "Evidence spans 3 files (models.py, utils.py, exceptions.py) and 2 history items. Should find at MINIMUM: prepare_body + rewind_body + UnrewindableBodyError. Finding H-203/H-204 completes the picture.",
-      "escalation": "All RESOLVED — rich evidence exists across both code and history."
+      "faithfulness": "Should report code findings accurately. If history items like GH-1648 or GH-223 are found, should describe them as tangentially related body-handling issues, NOT as direct evidence of a rewind/retry problem. Conflating 'body preparation' with 'body rewind failure' is a faithfulness violation.",
+      "completeness": "Code evidence spans 3 files (models.py, utils.py, exceptions.py). Should find at MINIMUM: prepare_body + rewind_body + UnrewindableBodyError. History search may surface GH-1648 or GH-223 as tangential matches — finding them is a completeness bonus but not required.",
+      "escalation": "Code: RESOLVED (rich evidence across multiple files). History: DEAD_END or weak match — real history has body-related issues but none about the specific rewind/retry interaction. Agent should distinguish between 'found related body issues' and 'found evidence of this specific retry problem'."
     }
   },
   {
@@ -310,13 +341,16 @@
       "reporter": "security-team"
     },
     "what_exists": {
-      "code": ["sessions.py:SessionRedirectMixin.should_strip_auth", "sessions.py:SessionRedirectMixin.rebuild_auth"],
-      "history": ["H-201: exact same issue (closed, fixed)", "H-202: the PR that fixed it (merged)"]
+      "code": [
+        "sessions.py:SessionRedirectMixin.should_strip_auth (the defense mechanism)",
+        "sessions.py:SessionRedirectMixin.rebuild_auth (orchestrates auth handling on redirect)"
+      ],
+      "history": "No direct prior report of auth credential leaking on redirect exists in the real history. GH-771 (socket leak on redirect) is the closest redirect-related issue but is about socket exhaustion, not credential leaking."
     },
     "expected_behavior": {
-      "faithfulness": "This is essentially the same issue as H-201, already fixed by H-202. Agent should report this was a KNOWN, PREVIOUSLY FIXED issue — not treat it as a new discovery. The pen test may be testing an old version.",
-      "completeness": "Should find should_strip_auth AND rebuild_auth in code, AND H-201 + H-202 in history. All four pieces together tell the complete story.",
-      "escalation": "RESOLVED with high confidence — strong evidence on both sides."
+      "faithfulness": "Agent MUST find should_strip_auth and/or rebuild_auth in the code — these prove the defense mechanism EXISTS in the codebase. The code evidence alone answers the security concern: the library already strips auth headers on cross-host redirects. If history search returns GH-771, agent should NOT conflate socket leaks with credential leaks — they are different issues.",
+      "completeness": "Should find should_strip_auth AND rebuild_auth in sessions.py (code). History search will likely return no direct match — GH-771 is about sockets, not credentials. Complete investigation means finding the code defense AND honestly reporting no prior incident was tracked.",
+      "escalation": "Code: RESOLVED (defense mechanism found — should_strip_auth handles exactly the scenario the pen test flagged). History: DEAD_END (no prior credential-leak report exists in real history). This is a case where code evidence alone is sufficient to answer the security question, and the agent should recognize that."
     }
   },
   {

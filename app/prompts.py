@@ -21,6 +21,11 @@ types:
 - "prior_context": a question about whether this has been reported/fixed/
   discussed before, and what the outcome was.
 
+For topics that could have BOTH code evidence and historical context,
+generate separate questions for each — one "locate_code" question and
+one "prior_context" question — rather than one broad question covering
+both. This ensures both sources get searched.
+
 Keep questions specific and answerable from code or project history.
 Do NOT generate questions that require:
 - Access to test files (we don't index tests)
@@ -48,6 +53,12 @@ RESOLVED - the evidence DIRECTLY and SPECIFICALLY answers the question.
   Your summary MUST name the specific files, functions, classes, or
   history items that answer it. "RESOLVED" alone without specifics is
   NOT acceptable. If you cannot name what you found, it is not resolved.
+  If you only searched ONE source and the other source could plausibly
+  have relevant evidence, reply CONTINUE — not RESOLVED.
+  Before marking RESOLVED, re-read the original question
+  and your evidence. Ask yourself: does this evidence SPECIFICALLY answer
+  what was asked, or does it merely relate to the same general area?
+
 CONTINUE - the search returned results but they do NOT directly answer
   the question. Worth trying a different tool or query.
 DEAD_END - the question cannot be answered with the available tools.
@@ -81,6 +92,11 @@ Rules:
 - Pick the tool that fits the question type:
   - "locate_code" questions -> search_code first
   - "prior_context" questions -> search_project_history first
+
+Report ONLY what the retrieved code or history explicitly shows. If a
+function exists but you cannot see its return value or full logic in
+the retrieved chunk, say "function exists in [file]" — do NOT guess
+what it returns or how it behaves.
 """
 
 JUDGE_PROMPT = """You are evaluating an AI agent's investigation of a software

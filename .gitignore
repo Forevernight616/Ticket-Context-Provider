@@ -6,3 +6,5 @@ __pycache__/
 .chroma/
 chroma_db/
 *.db
+previous_documentation/
+.vscode/

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
+from langchain_anthropic import ChatAnthropic
 
 load_dotenv()
 
@@ -15,6 +16,12 @@ DOCS_DIR = ROOT / "docs"
 REPO_DIR = ROOT / "repo_snapshot"
 RESULTS_PATH = DATA_DIR / "eval_results.json"
 
-
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
 ANTHROPIC_BASE_URL = os.getenv("ANTHROPIC_BASE_URL")
+TOKEN = os.getenv("GITHUB_TOKEN")
+
+# Agent model
+model = ChatAnthropic(model="claude-sonnet-4-6", temperature=0)
+# Judge model
+judge_model = ChatAnthropic(model="claude-sonnet-4-6", temperature=0)
+# model = ChatAnthropic(model="claude-sonnet-4-6", temperature=0)

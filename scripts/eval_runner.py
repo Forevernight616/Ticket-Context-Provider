@@ -24,7 +24,7 @@ import json, time, re
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage
 
-from config import DATA_DIR
+from config import DATA_DIR, judge_model
 from prompts import JUDGE_PROMPT
 
 # ---------- Setup ----------
@@ -32,8 +32,6 @@ RESULTS_PATH = DATA_DIR / "eval_results.json"
 
 with open(DATA_DIR / "golden_set.json") as f:
     GOLDEN_SET = {g["id"]: g for g in json.load(f)}
-
-judge_model = ChatAnthropic(model="claude-sonnet-4-6", temperature=0)
 
 
 def run_agent_on_ticket(ticket: dict, user_id: str = "U001") -> str:

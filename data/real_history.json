@@ -1,0 +1,2327 @@
+[
+  {
+    "id": "GH-2966",
+    "type": "issue",
+    "status": "closed",
+    "date": "2016-01-11",
+    "title": "Consider using system trust stores by default in 3.0.0.",
+    "body": "It's been raised repeatedly, mostly by people using Linux systems, that it's annoying that requests doesn't use the system trust store and instead uses the one that certifi ships. This is an understandable position. I have some personal attachment to the certifi approach, but the other side of that argument definitely has a reasonable position too. For this reason, I'd like us to look into whether we should use the system trust store by default, and make certifi's bundle a fallback option.\n\nI have some caveats here:\n1. If we move to the system trust store, we must do so on _all_ platforms: Linux must not be its own special snowflake.\n2. We must have broad-based support for Linux and Windows.\n3. We must be able to fall back to certifi cleanly.\n\nRight now it seems like the best route to achieving this would be to use [certitude](https://github.com/python-hyper/certitude). This currently has support for dynamically generating the cert bundle OpenSSL needs directly from the system keychain",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Please Review",
+      "Question/Not a bug",
+      "Needs More Information"
+    ]
+  },
+  {
+    "id": "GH-2966-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2016-01-11",
+    "title": "Comment on #2966",
+    "body": "I think the system trust stores (or not) essentially boils down to whether you want requests to act the same across platforms, or whether you want it to act in line with the platform it is running on. I do not think that _either_ of these options are wrong (or right), just different trade offs.\n\nI think that it's not as simple on Windows as it is on Linux or OSX (although @tiran might have a better idea). I _think_ that Windows doesn't ship with all of the certificates available and you have to ",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2966"
+  },
+  {
+    "id": "GH-2966-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2016-01-11",
+    "title": "Comment on #2966",
+    "body": "> I think the system trust stores (or not) essentially boils down to whether you want requests to act the same across platforms, or whether you want it to act in line with the platform it is running on. I do not think that either of these options are wrong (or right), just different trade offs.\n\nI wouldn't say that either option is _completely_ wrong, but I do think that using the platform trust store is significantly right-er, due to the availability of tooling to adjust trust roots on the plat",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2966"
+  },
+  {
+    "id": "GH-2966-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2016-01-11",
+    "title": "Comment on #2966",
+    "body": "It depends if your audience are people who are familiar with a particular platform or not. I have no idea how to manage the trust store on Windows but I know how to manage the trust store for requests because requests currently chooses being internally consistent cross platform over being externally consistent with any particular platform. \n\nIOW this change makes it easier for people who are familiar with the system the software is running on at the cost of people who are not. \n\nSent from my iPh",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2966"
+  },
+  {
+    "id": "GH-1573",
+    "type": "issue",
+    "status": "closed",
+    "date": "2013-09-03",
+    "title": "Specify password for SSL client side certificate",
+    "body": "As far as I know currently it's not possible to specify the password for the client side certificate you're using for authentication.\nThis is a bit of a problem because you typically always want to password protect your .pem file which contains the private key. `openssl` won't even let you create one without a password.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Planned",
+      "Documentation"
+    ]
+  },
+  {
+    "id": "GH-1573-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-09-03",
+    "title": "Comment on #1573",
+    "body": "Something like:\n\n`requests.get('https://kennethreitz.com', cert='server.pem', cert_pw='my_password')`\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1573"
+  },
+  {
+    "id": "GH-1573-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-09-03",
+    "title": "Comment on #1573",
+    "body": "Pretty sure you're supposed to use the `cert` param for that: `cert=('server.pem', 'my_password')`\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1573"
+  },
+  {
+    "id": "GH-1573-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-09-03",
+    "title": "Comment on #1573",
+    "body": "@sigmavirus24 \nThe tuple is for `(certificate, key)`. Currently there is no support for encrypted keyfiles.\nThe [stdlib](file:///usr/share/doc/python/html/library/ssl.html#ssl.SSLContext.load_cert_chain) only got support for those in version 3.3.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1573"
+  },
+  {
+    "id": "GH-2455",
+    "type": "issue",
+    "status": "closed",
+    "date": "2015-02-24",
+    "title": "CERTIFICATE_VERIFY_FAILED with 2.5.2, works with 2.5.1",
+    "body": "I'm having a somewhat odd issue. A get() request seems to work fine with requests-2.5.1, but after upgrading to requests 2.5.2, the same URL leads to `CERTIFICATE_VERIFY_FAILED`. cc @mpharrigan\n\n```\n$ pip install requests==2.5.1\n[ ... snip, installs just fine ...]\n\n$ python -c 'import requests; print(requests.get(\"http://conda.binstar.org/omnia/linux-64/fftw3f-3.3.3-1.tar.bz2\"))'\n<Response [200]>\n\n$ pip install requests==2.5.2\n[ ... snip, installs just fine ...]\n\n$ python -c 'import requests; print(requests.get(\"http://conda.binstar.org/omnia/linux-64/fftw3f-3.3.3-1.tar.bz2\"))'\nTraceback (most recent call last):\n  File \"/Users/rmcgibbo/miniconda/envs/3.4.2/lib/python3.4/site-packages/requests/packages/urllib3/connectionpool.py\", line 544, in urlopen\n    body=body, headers=headers)\n  File \"/Users/rmcgibbo/miniconda/envs/3.4.2/lib/python3.4/site-packages/requests/packages/urllib3/connectionpool.py\", line 341, in _make_request\n    self._validate_conn(conn)\n  File \"/Users/rmcgibbo/minicond",
+    "referenced_files": [
+      "connectionpool.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Bug",
+      "Planned"
+    ]
+  },
+  {
+    "id": "GH-2455-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-02-24",
+    "title": "Comment on #2455",
+    "body": "FWIW, this is with python 3.4.2 and OS X 10.10.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2455"
+  },
+  {
+    "id": "GH-2455-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-02-24",
+    "title": "Comment on #2455",
+    "body": "@t-8ch seems related to the urllib3 patch to disable built-in hostname verification possibly.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2455"
+  },
+  {
+    "id": "GH-2455-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-02-24",
+    "title": "Comment on #2455",
+    "body": "Would it be helpful for me to run a git-bisect or something?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2455"
+  },
+  {
+    "id": "GH-4006",
+    "type": "issue",
+    "status": "closed",
+    "date": "2017-05-09",
+    "title": "requests 2.14.0 cannot be installed using pip < 8.1.2",
+    "body": "Example with pip 6.1.1 (but same with pip 8.1.1):\r\n```console\r\n> pip install requests\r\nYou are using pip version 6.1.1, however version 9.0.1 is available.\r\nYou should consider upgrading via the 'pip install --upgrade pip' command.\r\nCollecting requests\r\n  Using cached requests-2.14.0-py2.py3-none-any.whl\r\n  Exception:\r\n  Traceback (most recent call last):\r\n    File \"D:\\VEnvs\\testpip\\lib\\site-packages\\pip\\basecommand.py\", line 246, in main\r\n      status = self.run(options, args)\r\n    File \"D:\\VEnvs\\testpip\\lib\\site-packages\\pip\\commands\\install.py\", line 342, in run\r\n      requirement_set.prepare_files(finder)\r\n    File \"D:\\VEnvs\\testpip\\lib\\site-packages\\pip\\req\\req_set.py\", line 345, in prepare_files\r\n      functools.partial(self._prepare_file, finder))\r\n    File \"D:\\VEnvs\\testpip\\lib\\site-packages\\pip\\req\\req_set.py\", line 290, in _walk_req_to_install\r\n      more_reqs = handler(req_to_install)\r\n    File \"D:\\VEnvs\\testpip\\lib\\site-packages\\pip\\req\\req_set.py\", line 557, in _prepare_fi",
+    "referenced_files": [
+      "install.py",
+      "py2.py",
+      "req_set.py",
+      "basecommand.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-4006-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2017-05-09",
+    "title": "Comment on #4006",
+    "body": "Yeah, we can add that as a release note. That said, pip *9* is a bit newer than I thought we were going to need: @dstufft, is the `platform_system` marker not provided before then?",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-4006"
+  },
+  {
+    "id": "GH-4006-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2017-05-09",
+    "title": "Comment on #4006",
+    "body": "I just bisect, and it works starting 8.1.2 (broken in 8.1.1).",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-4006"
+  },
+  {
+    "id": "GH-4006-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2017-05-09",
+    "title": "Comment on #4006",
+    "body": "Ok, so that means it works with a version of pip that's a year old. I think I'm ok with this, though naturally the rest of the dev team should express opinions here. Generally, I'm a bit loathe to be tied down by older pips: generally speaking for most people it's easy to upgrade pip, and if it's *hard* to upgrade pip they're usually using a distro and so should use a virtualenv to install Requests, at which point they should just install a new pip inside the virtualenv.\r\n\r\nAny thoughts on that ",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-4006"
+  },
+  {
+    "id": "GH-2022",
+    "type": "issue",
+    "status": "closed",
+    "date": "2014-04-26",
+    "title": "https GET request fails with \"handshake failure\"",
+    "body": "Related to #1083, perhaps. Standard `requests.get()` for this particular site/page `https://docs.apitools.com/2014/04/24/a-small-router-for-openresty.html` results in:\n\n```\n>>> import requests\n>>> requests.get('https://docs.apitools.com/2014/04/24/a-small-router-for-openresty.html')\nTraceback (most recent call last):\n  File \"<stdin>\", line 1, in <module>\n  File \"/Users/jaddison/.virtualenvs/techtown/lib/python2.7/site-packages/requests/api.py\", line 55, in get\n    return request('get', url, **kwargs)\n  File \"/Users/jaddison/.virtualenvs/techtown/lib/python2.7/site-packages/requests/api.py\", line 44, in request\n    return session.request(method=method, url=url, **kwargs)\n  File \"/Users/jaddison/.virtualenvs/techtown/lib/python2.7/site-packages/requests/sessions.py\", line 383, in request\n    resp = self.send(prep, **send_kwargs)\n  File \"/Users/jaddison/.virtualenvs/techtown/lib/python2.7/site-packages/requests/sessions.py\", line 486, in send\n    r = adapter.send(request, **kwargs)\n  File",
+    "referenced_files": [
+      "sessions.py",
+      "api.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-2022-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-04-26",
+    "title": "Comment on #2022",
+    "body": "Sadly, this is unrelated to the issue you identified, and entirely down to the crappy OpenSSL that OS X ships with by default. Version 0.9.8y has some real problems with performing SSL handshakes, and some servers don't tolerate it well. Using Python 3 on my OS X box (therefore using a newer OpenSSL) reveals that there's no problem.\n\nYou have two options:\n1. Install OpenSSL from Homebrew, then install a new version of Python 2 from Homebrew which will automatically link against the Homebrew-prov",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2022"
+  },
+  {
+    "id": "GH-2022-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-04-26",
+    "title": "Comment on #2022",
+    "body": "Ah, looks like I was following a red herring then - I don't plan on deploying anything on OSX anyhow. Looks like I'll move my testing to a linux virtualbox. Apologies for this long-winded issue!\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2022"
+  },
+  {
+    "id": "GH-2022-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-04-26",
+    "title": "Comment on #2022",
+    "body": "No need to apologise, asking that question was the right thing to do: it's bizarrely specific knowledge to know that OS X has this problem. =)\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2022"
+  },
+  {
+    "id": "GH-239",
+    "type": "issue",
+    "status": "closed",
+    "date": "2011-11-05",
+    "title": "Too many open files",
+    "body": "I am building a basic load generator and started running into file descriptor limits, I havent seen any documentation pertaining to how to release resources, so either I am doing it wrong and the docs need updated, or requests is leaking file descriptors somewhere (without support for keepalive I am slightly confused at why any files would be left open at all)\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Bug",
+      "Contributor Friendly"
+    ]
+  },
+  {
+    "id": "GH-239-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2011-11-05",
+    "title": "Comment on #239",
+    "body": "Where you using `requests.async`?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-239"
+  },
+  {
+    "id": "GH-239-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2011-11-05",
+    "title": "Comment on #239",
+    "body": "nope, all requests were reasonably plain requests.get / requests.post, I am still seeing a few in there\n\n```\n$ lsof | grep localhost | wc -l\n110\n```\n\nall but 4/5 of them are of the format\n\n```\nPython    82117 daleharvey  123u    IPv4 0xffffff800da304e0       0t0      TCP localhost:61488->localhost:http (CLOSE_WAIT)\n```\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-239"
+  },
+  {
+    "id": "GH-239-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2011-11-26",
+    "title": "Comment on #239",
+    "body": "I'm a bit baffled by this, to be honest. \n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-239"
+  },
+  {
+    "id": "GH-1155",
+    "type": "issue",
+    "status": "closed",
+    "date": "2013-01-31",
+    "title": "Add MultiDict Support",
+    "body": "[Comment by Kenneth Reitz](https://github.com/kennethreitz/requests/pull/1103#issuecomment-12370830): \n\n> We need to support MultiDict. This is long overdue.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Feature Request",
+      "Propose Close"
+    ]
+  },
+  {
+    "id": "GH-1155-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-02-05",
+    "title": "Comment on #1155",
+    "body": "+1\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1155"
+  },
+  {
+    "id": "GH-1155-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-02-15",
+    "title": "Comment on #1155",
+    "body": "Should the values be ordered or not? I have no preference, I'm just wondering if others do.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1155"
+  },
+  {
+    "id": "GH-1155-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-02-15",
+    "title": "Comment on #1155",
+    "body": "For what? Headers? Query string?\n\nTypically I would say yes either way. Preserving order does not occlude the un-ordered use case whereas the opposite does.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1155"
+  },
+  {
+    "id": "GH-3006",
+    "type": "issue",
+    "status": "closed",
+    "date": "2016-02-12",
+    "title": "requests.exceptions.SSLError: EOF occurred in violation of protocol (_ssl.c:645)",
+    "body": "Here is the first issue.\nhttps://github.com/kennethreitz/requests/issues/2906\n\nPython 3.5.1 (https://www.python.org/downloads/) Virtualenv 14.0.5 Mac OS X 10.11.3\n\nFirst, I created a virtualenv and `pip install requests[security]`\n\nThen I got\n\n```\n>>> from cryptography.hazmat.backends.openssl.backend import backend\n>>> print(backend.openssl_version_text())\nOpenSSL 1.0.2f  28 Jan 2016\n```\n\nwhich was what I expected.\n\nEverything worked great for about an hour.\n\nThen, some of my own scripts crashed which was normal. After that, when I try to run my script again, I got following exceptions\n\n```\nssl.SSLEOFError: EOF occurred in violation of protocol (_ssl.c:645)\n\nrequests.packages.urllib3.exceptions.SSLError: EOF occurred in violation of protocol (_ssl.c:645)\n\nrequests.exceptions.SSLError: EOF occurred in violation of protocol (_ssl.c:645)\n```\n\nSo I opened another Python console and\n\n```\n>>> requests.get(\"https://www.google.com\")\n<Response [200]>\n>>> requests.get(\"https://www.telegram.org\")",
+    "referenced_files": [
+      "www.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-3006-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2016-02-12",
+    "title": "Comment on #3006",
+    "body": "> Then, some of my own scripts crashed which was normal.\n\nWhat does a crash like that look like?\n\n> After that, when I try to run my script again, I got following exceptions\n\nAre you completely unable to run them at all after that?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-3006"
+  },
+  {
+    "id": "GH-3006-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2016-02-12",
+    "title": "Comment on #3006",
+    "body": "@sigmavirus24 It's just some bug in my own code without anything to do with networking.\nI'm not sure whether this is the real cause or just coincidence.\n\nBut one thing is for sure, after some point, I'm completely unable to make request to https://www.telegram.org, which I can do right after install request.\n\nJust FYI: #2906\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-3006"
+  },
+  {
+    "id": "GH-3006-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2016-02-12",
+    "title": "Comment on #3006",
+    "body": "So I'd like to point out that you're installing `requests[security]` which means we should be using pyOpenSSL but your stacktrace shows that we aren't. That's intriguing.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-3006"
+  },
+  {
+    "id": "GH-1289",
+    "type": "issue",
+    "status": "closed",
+    "date": "2013-04-04",
+    "title": "Python 3.3 requests issue",
+    "body": "I'm getting a strange error when using Requests in Python 3.3 (other flavors of Python  3 do not get this error):\n\n```\nTraceback (most recent call last):\n  File \"C:\\Python33\\lib\\site-packages\\requests\\packages\\urllib3\\connectionpool.py\", line 421, in urlopen\n    body=body, headers=headers)\n  File \"C:\\Python33\\lib\\site-packages\\requests\\packages\\urllib3\\connectionpool.py\", line 273, in _make_request\n    conn.request(method, url, **httplib_request_kw)\n  File \"C:\\Python33\\lib\\http\\client.py\", line 1049, in request\n    self._send_request(method, url, body, headers)\n  File \"C:\\Python33\\lib\\http\\client.py\", line 1087, in _send_request\n    self.endheaders(body)\n  File \"C:\\Python33\\lib\\http\\client.py\", line 1045, in endheaders\n    self._send_output(message_body)\n  File \"C:\\Python33\\lib\\http\\client.py\", line 890, in _send_output\n    self.send(msg)\n  File \"C:\\Python33\\lib\\http\\client.py\", line 828, in send\n    self.connect()\n  File \"C:\\Python33\\lib\\site-packages\\requests\\packages\\urllib3\\connect",
+    "referenced_files": [
+      "client.py",
+      "connectionpool.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-1289-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-04-04",
+    "title": "Comment on #1289",
+    "body": "Please reply with the following: `python -c 'import requests; print(requests.__version__)'`\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1289"
+  },
+  {
+    "id": "GH-1289-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-04-04",
+    "title": "Comment on #1289",
+    "body": "Requests version 1.1.0.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1289"
+  },
+  {
+    "id": "GH-1289-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-04-04",
+    "title": "Comment on #1289",
+    "body": "@t-8ch can explain this in detail but upgrading to 1.2.0 should fix all of your problems.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1289"
+  },
+  {
+    "id": "GH-1659",
+    "type": "issue",
+    "status": "closed",
+    "date": "2013-10-08",
+    "title": "Update SSL Certs",
+    "body": "We really need to automate this and have an official workflow and policy for security releases.\n\nFixes #1655 \n### TODO:\n- [x] Automate CA Bundle generation\n- [ ] Establish documented security policy\n### See Also:\n- [PEP 453 Security Considerations](http://www.python.org/dev/peps/pep-0453/#security-considerations)\n- [kennethreitz/cert-playground](https://github.com/kennethreitz/cert-playground)\n",
+    "referenced_files": [
+      "www.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-1659-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-10-09",
+    "title": "Comment on #1659",
+    "body": ":+1:\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1659"
+  },
+  {
+    "id": "GH-1659-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-10-10",
+    "title": "Comment on #1659",
+    "body": "#1460\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1659"
+  },
+  {
+    "id": "GH-1659-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-10-11",
+    "title": "Comment on #1659",
+    "body": "Is the right thing to do here just to rewrite cURL's Perl script that converts the Mozilla text file into a .pem file? I took a look and it shouldn't be too awful to do.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1659"
+  },
+  {
+    "id": "GH-223",
+    "type": "issue",
+    "status": "closed",
+    "date": "2011-10-24",
+    "title": "Content-Length is missing",
+    "body": "Please see the following example\n\n```\n\n_data = \"\"\"callCount=1 \npage=/internetsales/iSnapVehicle.xhtml?_gk=_c083894BB-4392-5290-8580-DE159D03B2B0_k9C5EF4F0-0269-3CC9-0994-633224433265\n\nhttpSessionId=\nscriptSessionId=DD51AC690A8BC3BEDB1AEDF1B2A7A9DD575\nc0-scriptName=PresentationRulesFacade\nc0-methodName=execute\nc0-id=0\nc0-param0=string:VehicleForm c0-param1=string:VehicleForm%3Amake\nc0-param2=string:%7B%22VehicleForm%3AdaysDriven%22%20%3A%20%221%22%2C%20%22VehicleForm%3AmilesDriven%22%20%3A%20%220%22%2C%20%22VehicleForm%3Ayear%22%20%3A%20%221998%22%2C%20%22VehicleForm%3AestimatedMileage%22%20%3A%20%22%22%2C%20%22VehicleForm%3AodometerReading%22%20%3A%20%22%22%2C%20%22VehicleForm%3Amake%22%20%3A%20%22AUDI%22%2C%20%22VehicleForm%3Ayear-txt%22%20%3A%20%22%22%2C%20%22VehicleForm%3Amake-txt%22%20%3A%20%22%22%2C%20%22VehicleForm%3Amodel-txt%22%20%3A%20%22%22%2C%20%22VehicleForm%3AmodelDesc%22%20%3A%20%22Other%22%2C%20%22VehicleForm%3Amodel%22%20%3A%20%22Other%22%2C%20%22VehicleForm%3Abodystyle",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Bug"
+    ]
+  },
+  {
+    "id": "GH-223-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2011-11-13",
+    "title": "Comment on #223",
+    "body": "Should be good now\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-223"
+  },
+  {
+    "id": "GH-223-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2011-11-29",
+    "title": "Comment on #223",
+    "body": "``` python\nimport requests\nURL = \"http://github.com\"\n\ng_url = \"http://clients6.google.com/rpc?key=AIzaSyCKSbrvQasunBoV16zDH9R33D88CeLr9gQ\"\nparams = {\n    'method': 'pos.plusones.get',\n    'id': 'p',\n    'params': {\n        'nolog': 'true',\n        'id': URL,\n        'source': 'widget',\n        'userId': '@viewer',\n        'groupId':'@self'\n    },\n    'jsonrpc': '2.0',\n    'key': 'p',\n    'apiVersion': 'v1'\n}\nheaders = {\n    'Content-type': 'application/json'\n}\n\nr = requests.post(g_url, params=pa",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-223"
+  },
+  {
+    "id": "GH-223-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2011-11-29",
+    "title": "Comment on #223",
+    "body": "You're not uploading any body. Why would there be a content-length?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-223"
+  },
+  {
+    "id": "GH-3070",
+    "type": "issue",
+    "status": "closed",
+    "date": "2016-03-29",
+    "title": "Consider making Timeout option required or have a default",
+    "body": "I have a feeling I'm about to get a swift education on this topic, but I've been thinking about the pros/cons of changing `requests` so that somehow there is a timeout value configured for every request.\n\nI think there are two ways to do this:\n1. Provide a default value. I know browsers have a default, so that may be a simple place to begin.\n2. Make every user configure this in every request -- bigger API breakage. Probably not the way to go.\n\nThe reason I'm thinking about this is because I've used requests for a few years now and until now I didn't realize the importance of providing a timeout. It took one of my programs hanging forever for me to realize that the default here isn't really very good for my purposes. (I'm in the process of updating all my code...)\n\nI also see that a lot of people want `Session` objects to have a timeout parameter, and this might be a way to do that as well. \n\nIf a large default were provided to all requests and all sessions, what negative impact would t",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Feature Request",
+      "Breaking API Change"
+    ]
+  },
+  {
+    "id": "GH-3070-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2016-03-29",
+    "title": "Comment on #3070",
+    "body": "This is an entirely reasonable suggestion.\n\nHonestly, I'm not averse to doing it: there are definitely worse things to do than this. I'd be open to providing a default timeout. However, I don't think we can do it until 3.0.0.\n\nOf course @kennethreitz as keeper of the spirit of requests has got the final say on this, and should definitely weigh in.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-3070"
+  },
+  {
+    "id": "GH-3070-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2016-03-29",
+    "title": "Comment on #3070",
+    "body": "Changing the default would definitely need to wait until 3.0.0.\n\nI'm not against having a well-reasoned (and therefore, also well-documented) default timeout parameter.\n\nI'm still pretty strongly against sessions having a timeout attribute though and I think that shouldn't muddy the waters of this discussion because it will sidetrack things and prevent an otherwise productive discussion.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-3070"
+  },
+  {
+    "id": "GH-3070-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2016-03-29",
+    "title": "Comment on #3070",
+    "body": "@sigmavirus24 I don't know the argument pro/con sessions having a timeout, but I'm happy to defer to other's judgement and experience on that, keeping these waters clean, like you say. \n\nI'm just happy that I haven't gotten a swift education about timeouts.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-3070"
+  },
+  {
+    "id": "GH-520",
+    "type": "issue",
+    "status": "closed",
+    "date": "2012-03-29",
+    "title": "requests leaves a hanging connection for each request",
+    "body": "This was already noted in #458, but deserves an extra ticket: When using the simple API (via requests.head/get/post etc.), the requests module leaves a connection open until it is garbage collected. This eats up resources on the server site and it really impolite.\n\nHow to reproduce:\n\nRun this script (can somebody please tell me how one can embed a gist in markdown? The help page shows only the result of embedding...):\n\nhttps://gist.github.com/2234274\n\nResult on my system:\n\n<pre>\ntorsten@sharokan:~/workspace/loco2-git$ python demo.py\nOpen sockets after 20 head requests:\nCOMMAND   PID    USER   FD   TYPE DEVICE SIZE/OFF NODE NAME\npython  13928 torsten    3u  IPv4 616968      0t0  TCP sharokan.fritz.box:50072->bk-in-f94.1e100.net:www (ESTABLISHED)\npython  13928 torsten    4u  IPv4 616972      0t0  TCP sharokan.fritz.box:50073->bk-in-f94.1e100.net:www (ESTABLISHED)\npython  13928 torsten    5u  IPv4 616976      0t0  TCP sharokan.fritz.box:50074->bk-in-f94.1e100.net:www (ESTABLISHED)\npython ",
+    "referenced_files": [
+      "demo.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Bug"
+    ]
+  },
+  {
+    "id": "GH-520-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-03-29",
+    "title": "Comment on #520",
+    "body": "Digging further, this seems due to a reference loop and is really a problem inherited from httplib: The HTTPResponse keeps a reference to the file object as _fileobject. I would argue that that reference should be dropped after the complete response was read (it should not be possible to read from the socket of a pooled connection using some old response).\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-520"
+  },
+  {
+    "id": "GH-520-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-03-29",
+    "title": "Comment on #520",
+    "body": "Okay, and the reason this shows up is because there is a reference cycle between the request and response object.\nOtherwise, when the response object is dropped, the file would be closed. Due to the ref cycle, this can only happen on the next garbage collection.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-520"
+  },
+  {
+    "id": "GH-520-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-03-29",
+    "title": "Comment on #520",
+    "body": "Is the the same issue as in #239?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-520"
+  },
+  {
+    "id": "GH-2422",
+    "type": "issue",
+    "status": "closed",
+    "date": "2015-01-23",
+    "title": "Broken pipe Exception",
+    "body": "I post a large file to server, and it raise `ConnectionError` exception.\n\n```\nTraceback (most recent call last):\n  File \"/Users/cloverstd/.virtualenvs/enterprise/lib/python2.7/site-packages/rq/worker.py\", line 479, in perform_job\n    rv = job.perform()\n  File \"/Users/cloverstd/.virtualenvs/enterprise/lib/python2.7/site-packages/rq/job.py\", line 466, in perform\n    self._result = self.func(*self.args, **self.kwargs)\n  File \"./jobs/office.py\", line 97, in notice_file\n    open('test.pdf', 'rb')))\n  File \"/Users/cloverstd/Dropbox/WorkSpace/gench/enterprise/wechatpy/enterprise/client/api/media.py\", line 15, in upload\n    'media': media_file\n  File \"/Users/cloverstd/Dropbox/WorkSpace/gench/enterprise/wechatpy/client/api/base.py\", line 20, in _post\n    return self._client._post(url, **kwargs)\n  File \"/Users/cloverstd/Dropbox/WorkSpace/gench/enterprise/wechatpy/client/base.py\", line 74, in _post\n    **kwargs\n  File \"/Users/cloverstd/Dropbox/WorkSpace/gench/enterprise/wechatpy/client/base.py\", ",
+    "referenced_files": [
+      "base.py",
+      "worker.py",
+      "media.py",
+      "job.py",
+      "office.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Needs Info"
+    ]
+  },
+  {
+    "id": "GH-2422-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-01-23",
+    "title": "Comment on #2422",
+    "body": "Can you reproduce it every time? What curl command are you using? Does the\nserver have any useful log messages?\n\n## \n\nKevin Burke\nphone: 925.271.7005 | twentymilliseconds.com\n\nOn Fri, Jan 23, 2015 at 6:03 AM, Cloverstd notifications@github.com wrote:\n\n> I post a large file to server, and it raise ConnectionError exception.\n> \n> Traceback (most recent call last):\n>   File \"/Users/cloverstd/.virtualenvs/enterprise/lib/python2.7/site-packages/rq/worker.py\", line 479, in perform_job\n>     rv = job.p",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2422"
+  },
+  {
+    "id": "GH-2422-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-01-23",
+    "title": "Comment on #2422",
+    "body": "Have you tried without using `rq`? Are you using curl within `rq`?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2422"
+  },
+  {
+    "id": "GH-2422-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-03-22",
+    "title": "Comment on #2422",
+    "body": "Same here. I'm using requests to post large files (about 8 Mb in total) to a Django endpoint. Getting same error. It does work fine with smaller files.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2422"
+  },
+  {
+    "id": "GH-624",
+    "type": "issue",
+    "status": "closed",
+    "date": "2012-05-19",
+    "title": "Documentation Translation Guide",
+    "body": "",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Planned",
+      "Contributor Friendly"
+    ]
+  },
+  {
+    "id": "GH-624-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-05-19",
+    "title": "Comment on #624",
+    "body": "Yes we need it because I might translate the documentation to arabic sometime\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-624"
+  },
+  {
+    "id": "GH-624-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-05-19",
+    "title": "Comment on #624",
+    "body": "@toutouastro that would be fantastic!\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-624"
+  },
+  {
+    "id": "GH-624-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-05-19",
+    "title": "Comment on #624",
+    "body": "Japanese is underway: http://ja.python-requests.org\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-624"
+  },
+  {
+    "id": "GH-2214",
+    "type": "issue",
+    "status": "closed",
+    "date": "2014-09-09",
+    "title": "verify=False and requests.packages.urllib3.disable_warnings()",
+    "body": "As of 1.9 of `urllib3`, the following warning appears once per invocation:\n\n```\n/usr/local/lib/python2.7/site-packages/requests-2.4.0-py2.7.egg/requests/packages/urllib3/connectionpool.py:730: InsecureRequestWarning: Unverified HTTPS request is being made. Adding certificate verification is strongly advised. See: https://urllib3.readthedocs.org/en/latest/security.html (This warning will only appear once by default.)\n  InsecureRequestWarning)\n```\n\nWhen using `verify=False` would it be useful to also set `requests.packages.urllib3.disable_warnings()`?\n\nI understand that this is a design decision that not everyone might agree with. :)\n",
+    "referenced_files": [
+      "connectionpool.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Feature Request",
+      "Planned",
+      "Contributor Friendly"
+    ]
+  },
+  {
+    "id": "GH-2214-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-09-09",
+    "title": "Comment on #2214",
+    "body": "I think you can disable these at a global level with the `warnings` module. Further, to work with logging (if I remember correctly) you need to reach into `urllib3` (and we document that), so I'm not against documenting this for users who are not going to use certificate verification for HTTPS connections.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2214"
+  },
+  {
+    "id": "GH-2214-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-09-09",
+    "title": "Comment on #2214",
+    "body": "I remain strongly in favour of leaving these warnings in place. Yes, they're annoying, but they're also there for a reason. If anything, I'm tempted to switch it off and replace it with one of our own! =P\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2214"
+  },
+  {
+    "id": "GH-2214-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-09-09",
+    "title": "Comment on #2214",
+    "body": "At this point it's fairly obvious that @Lukasa and I are -1 on this feature. @kennethreitz @shazow any opinions?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2214"
+  },
+  {
+    "id": "GH-2699",
+    "type": "issue",
+    "status": "closed",
+    "date": "2015-07-30",
+    "title": "timeout=False puts the socket in non-blocking mode, causing weird errors.",
+    "body": "I'm receiving a strange connection error using Requests 2.7.0\nconnecting to an HTTP service as part of an integration test. Below is\nthe call stack when I call into `session.request` in the API (for\nreasons of NDA I can't provide the rest of the callstack).\n\nThe error is below in full detail, but in short, send() in requests is emitting `ConnectionError: ('Connection aborted.', error(115, 'Operation now in progress'))`\n\nPython=2.7\nRequests=2.7.0\n\nThe parameters being passed in to this are:\n\nverb=POST\nurl=(an HTTP url for an internal service)\ndata=(a dict)\nverify=False\ncert=None\nheaders={'Content-Encoding': 'amz-1.0', 'Connection': 'keep-alive', 'Accept': 'application/json, text/javascript, _/_', 'User-Agent': 'A thing', 'Host': 'hostname', 'Pragma': 'no-cache', 'Cache-Control': 'no-cache', 'Content-Type': 'application/json'}   # plus some service headers used by our service\ntimeout=False\nproxies=Noneﬁ\n\n> package-cache/packages/Requests/lib/python2.7/site-packages/requests/api.py:50: in",
+    "referenced_files": [
+      "api.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-2699-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-07-30",
+    "title": "Comment on #2699",
+    "body": "(Hi Chris!)\n\nWell this is weird. Are you passing any socket options?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2699"
+  },
+  {
+    "id": "GH-2699-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-07-30",
+    "title": "Comment on #2699",
+    "body": "None explicitly, no, and I checked in pdb; the options are the `default_socket_options`\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2699"
+  },
+  {
+    "id": "GH-2699-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-07-30",
+    "title": "Comment on #2699",
+    "body": "Basically, I've bottomed out on my socket-related knowhow. This code works for other services, so it's certainly possible that it's something related to this particular service endpoint, but I don't know what it would be.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2699"
+  },
+  {
+    "id": "GH-1685",
+    "type": "issue",
+    "status": "closed",
+    "date": "2013-10-17",
+    "title": "Possible Memory Leak",
+    "body": "I have a very simple program that periodically retrieves an image from an IP camera. I've noticed that the working set of this program grows monotonically. I've written a small program that reproduces the issue.\n\n``` python\nimport requests\nfrom memory_profiler import profile\n\n\n@profile\ndef lol():\n    print \"sending request\"\n    r = requests.get('http://cachefly.cachefly.net/10mb.test')\n    print \"reading..\"\n    with open(\"test.dat\", \"wb\") as f:\n        f.write(r.content)\n    print \"Finished...\"\n\nif __name__==\"__main__\":\n    for i in xrange(100):\n        print \"Iteration\", i\n        lol()\n```\n\nThe memory usage is printed at the end of each iteration. This is the sample output.\n*\\* Iteration 0 **\n\n```\nIteration 0\nsending request\nreading..\nFinished...\nFilename: test.py\n\nLine #    Mem usage    Increment   Line Contents\n================================================\n     5     12.5 MiB      0.0 MiB   @profile\n     6                             def lol():\n     7     12.5 MiB      0.0 MiB  ",
+    "referenced_files": [
+      "test.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Bug"
+    ]
+  },
+  {
+    "id": "GH-1685-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-10-18",
+    "title": "Comment on #1685",
+    "body": "Thanks for raising this and providing so much detail!\n\nTell me, do you ever see the memory usage go down at any point?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1685"
+  },
+  {
+    "id": "GH-1685-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-10-18",
+    "title": "Comment on #1685",
+    "body": "I've not seen memory usage go down. I was wondering if it had to do with Python's garbage collector and perhaps it just hasn't had an opportunity to kick in, so I added a call to `gc.collect()` after each download. That made no difference. \n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1685"
+  },
+  {
+    "id": "GH-1685-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-11-01",
+    "title": "Comment on #1685",
+    "body": "May I ask why this issue has been closed? \n\nMy company has experienced this same issue, which became even more augmented when using pypy.  We spent several days tracing the origin of this issue in our code base to python-requests.\n\nJust to highlight the seriousness of this issue, here's a screenshot of what one of our server processes looked like when running a memory profiler: \nhttp://cl.ly/image/3X3G2y3Y191h\n\nThe issue is still present with regular cpython, but is less noticeable. Perhaps, thi",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1685"
+  },
+  {
+    "id": "GH-1547",
+    "type": "issue",
+    "status": "closed",
+    "date": "2013-08-21",
+    "title": "Installation fails in Cygwin 64 bit",
+    "body": "When I try a pip install requests in Cygwin 64 bit the installation fails.\n\nHere's the end of the log file:\n\n```\n  Downloading from URL https://pypi.python.org/packages/source/r/requests/requests-1.2.3.tar.gz#md5=adbd3f18445f7fe5e77f65c502e264fb (from https://pypi.python.org/simple/requests/)\n  Running setup.py egg_info for package requests\n\nCleaning up...\n\n  Removing temporary dir /cygdrive/d/home/greger/cygwin/projects/myproject/build...\nNo files/directories in /cygdrive/d/home/greger/cygwin/projects/myproject/build/requests/pip-egg-info (from PKG-INFO)\n\nException information:\nTraceback (most recent call last):\n  File \"/cygdrive/d/home/greger/cygwin/projects/myproject/lib/python2.7/site-packages/pip/basecommand.py\", line 134, in main\n    status = self.run(options, args)\n  File \"/cygdrive/d/home/greger/cygwin/projects/myproject/lib/python2.7/site-packages/pip/commands/install.py\", line 236, in run\n    requirement_set.prepare_files(finder, force_root_egg_info=self.bundle, bundle=self.b",
+    "referenced_files": [
+      "install.py",
+      "pypi.py",
+      "basecommand.py",
+      "setup.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-1547-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-08-27",
+    "title": "Comment on #1547",
+    "body": "Hmm, I can't reproduce this. =( But I wonder if you're using a Windows virtualenv with a Windows interpreter in Cygwin. It's not clear (to me) how well that would work.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1547"
+  },
+  {
+    "id": "GH-1547-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-08-27",
+    "title": "Comment on #1547",
+    "body": "You are right, I did try through VirtualEnv and with VirtualenvWrapper. Tried again now from just regular cygwin prompt, and here's the log, again:\n\n```\n  Downloading from URL https://pypi.python.org/packages/source/r/requests/requests-1.2.3.tar.gz#md5=adbd3f18445f7fe5e77f65c502e264fb (from https://pypi.python.org/simple/requests/)\n  Running setup.py egg_info for package requests\n\nCleaning up...\n\n  Removing temporary dir /tmp/pip_build_greger...\nNo files/directories in /tmp/pip_build_greger/requ",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1547"
+  },
+  {
+    "id": "GH-1547-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-08-27",
+    "title": "Comment on #1547",
+    "body": "Tested again in a clean installed Cygwin64 bit, same error. \nIt does work in 32 bit version of Cygwin, though. \n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1547"
+  },
+  {
+    "id": "GH-2725",
+    "type": "issue",
+    "status": "closed",
+    "date": "2015-08-14",
+    "title": "Requests.put blocking on Windows (Tika-Python)",
+    "body": "Over in the [Apache Tika Python Port](http://github.com/chrismattmann/tika-python/) I'm noticing in [tika-python#44](http://github.com/chrismattmann/tika-python/issues/44) and in [tika-python#58](http://github.com/chrismattmann/tika-python/issues/58) some odd behavior with requests on Python 2.7.9. For whatever reason, when using a file handle and putting it with requests.put it blocks and blocks until finally it gets (correctly) a BadStatusLine back after a timeout. Anyone else seen this?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-2725-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-08-14",
+    "title": "Comment on #2725",
+    "body": "Any requests call that uploads a request body will send the entire body before attempting to read the response. That means that, if the remote end does not close that connection abruptly (throwing an Exception on our end), we'll block until the response has been entirely sent.\n\nSadly, we don't support the 100-continue flow at this time (because httplib has no way of letting us see what's going on there), so it's difficult for us to do anything else.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2725"
+  },
+  {
+    "id": "GH-2725-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-08-15",
+    "title": "Comment on #2725",
+    "body": "Hi @Lukasa - what's weird though is that this works fine on *Nix and Mac. Tika Python is a Python library  that uses (at its lowest level) requests to talk to the [Tika JAX RS Server](http://wiki.apache.org/tika/TikaJAXRS). It posts to the /rmeta endpoint. On Linux, calls like `parser.from_file()` work fine - on Windows, they block and block and then finally timeout. I'm not sure how the answer above has to do with that behavior but perhaps I didn't explain it well enough. Any ideas?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2725"
+  },
+  {
+    "id": "GH-2725-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-08-15",
+    "title": "Comment on #2725",
+    "body": "Here's what I'm seeing on the Tika server end:\n\n```\nAug 14, 2015 7:32:38 PM org.apache.tika.server.resource.TikaResource parse\nWARNING: rmeta: Text extraction failed\norg.apache.tika.io.TaggedIOException: timeout\n    at org.apache.tika.io.TaggedInputStream.handleIOException(TaggedInputStream.java:133)\n    at org.apache.tika.io.ProxyInputStream.read(ProxyInputStream.java:103)\n    at org.apache.tika.io.TikaInputStream.peek(TikaInputStream.java:489)\n    at org.apache.tika.parser.pkg.ZipContainerDete",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2725"
+  },
+  {
+    "id": "GH-1648",
+    "type": "issue",
+    "status": "closed",
+    "date": "2013-10-04",
+    "title": "Header \"Transfer-Encoding: chunked\" set even if Content-Length is provided which causes body to not actually get chunked",
+    "body": "## Test script\n\n```\nimport requests\nimport time\n\ndef f():\n    yield b\"lol\"\n    time.sleep(2)\n    yield b\"man\"\n\nrequests.post('http://127.0.0.1:8801/', data=f(), headers={\"Content-Length\": 6})\n```\n## Actual result\n\nReceived on the server:\n\n```\n$ nc -p 8801 -l\nPOST / HTTP/1.1\nHost: 127.0.0.1:8801\nUser-Agent: python-requests/2.0.0 CPython/3.3.1 Linux/3.11.0-031100rc4-generic\nAccept: */*\nTransfer-Encoding: chunked\nContent-Length: 6\nAccept-Encoding: gzip, deflate, compress\n\nlolman\n```\n## Expected result\n\nDid not expect \"Transfer-Encoding: chunked\" since I provided the Content-Length. If requests insists on doing chunked transfer encoding, it should disregard the content length and actually chunk the content (as it does if there is not Content-Length header given).\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Bug",
+      "Breaking API Change"
+    ]
+  },
+  {
+    "id": "GH-1648-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-10-04",
+    "title": "Comment on #1648",
+    "body": "I agree, we should pick one of those two options. =)\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1648"
+  },
+  {
+    "id": "GH-1648-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-10-04",
+    "title": "Comment on #1648",
+    "body": "So commenting here as I should have done >6 hours ago:\n\n>  If requests insists on doing chunked transfer encoding, it should disregard the content length and actually chunk the content (as it does if there is not Content-Length header given).\n\nYou're implying that in this instance we didn't actually chunk the data. Do you have actual evidence of that? The output alone is not nearly enough to demonstrate that.\n\nFurthermore running your example above in 2.0.0 does not work: I get this traceback:\n\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1648"
+  },
+  {
+    "id": "GH-1648-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-10-04",
+    "title": "Comment on #1648",
+    "body": "What gave me the impression was the fact that Requests did not chunk (even if it set the header) once I set Content-Length.\n\nThe example works with Python 3.3.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1648"
+  },
+  {
+    "id": "GH-844",
+    "type": "issue",
+    "status": "closed",
+    "date": "2012-09-07",
+    "title": "umbrella ticket to resolve iteration / read size / chunked encoding questions",
+    "body": "This ticket is intended to aggregate previous discussion from #539, #589, and #597 about the default value of `chunk_size` used by `iter_content` and `iter_lines`.\n\ncc @mponton @gwrtheyrn @shazow\n\nIssues:\n1. The default read size of `iter_content` is 1 byte; this is probably inefficient\n2. Requests does not expose the ability to read chunked encoding streams in the \"correct\" way, i.e., using the provided octet counts to tell how much to read.\n3. However, this would not be suitable as the default implementation of `iter_content` anyway; not all websites are standards-compliant and when this was tried it caused more problems than it solved.\n4. The current default read size for `iter_lines` is 10kB. This is high enough that iteration over lines can be perceived as unresponsive --- no lines are returned until all 10kB have been read.\n5. There is no \"correct\" way to implement `iter_lines` using blocking I/O, we just have to bite the bullet and take a guess as to how much data we should read",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Bug",
+      "Contributor Friendly",
+      "Propose Close"
+    ]
+  },
+  {
+    "id": "GH-844-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-09-07",
+    "title": "Comment on #844",
+    "body": ":+1: for `iter_chunks` \n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-844"
+  },
+  {
+    "id": "GH-844-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-09-07",
+    "title": "Comment on #844",
+    "body": "@slingamn thanks so much for stepping up with this ;)\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-844"
+  },
+  {
+    "id": "GH-844-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-09-07",
+    "title": "Comment on #844",
+    "body": "I'm not sure using 1024 as the default size for `iter_lines` is appropriate, I think it should be 1 byte. Don't get me wrong, **I KNOW** how bad this is for performance. But I stick with my original reasoning: If someone iterates on `iter_lines`, lines should be processed as soon as they are available and there should be no chance of \"hanging\" with complete lines in the buffer. The interface is called `iter_lines` so it should do just that by default.\n\nA knowledgeable developer that wants better",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-844"
+  },
+  {
+    "id": "GH-1252",
+    "type": "issue",
+    "status": "closed",
+    "date": "2013-03-20",
+    "title": "UnicodeDecodeError: 'ascii' codec can't decode byte 0xff in position 169: ordinal not in range(128)",
+    "body": "Something similar has been posted before: https://github.com/kennethreitz/requests/issues/403\n\nThis is using `requests 1.1.0`\nBut this problem is still popping up while trying to post _just_ a file _and_ a file with data.\n\nOn top of the similar issue, I've posted about this before and in `requests_oauthlib` it has said to been fixed; If you wish, I'll try and find the issue in that lib, just too lazy to open a new tab now ;P\n\nError:\n\n```\nTraceback (most recent call last):\n  File \"/Users/mikehelmick/.virtualenv/twython/lib/python2.7/site-packages/requests/sessions.py\", line 340, in post\n    return self.request('POST', url, data=data, **kwargs)\n  File \"/Users/mikehelmick/.virtualenv/twython/lib/python2.7/site-packages/requests/sessions.py\", line 279, in request\n    resp = self.send(prep, stream=stream, timeout=timeout, verify=verify, cert=cert, proxies=proxies)\n  File \"/Users/mikehelmick/.virtualenv/twython/lib/python2.7/site-packages/requests/sessions.py\", line 374, in send\n    r = adap",
+    "referenced_files": [
+      "sessions.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-1252-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-03-21",
+    "title": "Comment on #1252",
+    "body": "So here's my first guess (but I'll obviously look into this more): I think that OAuth1 might be generating unicode and opening the file in binary form will cause this issue due to how httplib sends the message body. Also this may be related to #1250.\n\n@Lukasa, opinions?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1252"
+  },
+  {
+    "id": "GH-1252-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-03-21",
+    "title": "Comment on #1252",
+    "body": "That seems like a reasonable diagnosis. We get lots of obscure bugs in Requests from problems with encoding, I'm adding it to my list of things I need to do. =P\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1252"
+  },
+  {
+    "id": "GH-1252-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-03-27",
+    "title": "Comment on #1252",
+    "body": "still no fix? :( \n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1252"
+  },
+  {
+    "id": "GH-1906",
+    "type": "issue",
+    "status": "closed",
+    "date": "2014-02-07",
+    "title": "OpenSSL.SSL.Error: [('SSL routines', 'SSL3_GET_RECORD', 'decryption failed or bad record mac')]",
+    "body": "It seems that latest requests (2.2.1) is also affected by bug:\n OpenSSL.SSL.Error: [('SSL routines', 'SSL3_GET_RECORD', 'decryption failed or bad record mac')]\n\nIt seems to be an workaround here http://stackoverflow.com/questions/21497591/urllib2-reading-https-url-failure but I don't know how to apply it to requests.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Needs Info",
+      "Propose Close"
+    ]
+  },
+  {
+    "id": "GH-1906-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-02-07",
+    "title": "Comment on #1906",
+    "body": "Thanks for this!\n\nYeah, this isn't really a request bug, as the SO question highlights: it's a Debian or OpenSSL bug.\n\nWith that said, a possible workaround would be an extension of the transport adapter demonstrated on my blog, here: https://lukasa.co.uk/2013/01/Choosing_SSL_Version_In_Requests/\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1906"
+  },
+  {
+    "id": "GH-1906-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-02-07",
+    "title": "Comment on #1906",
+    "body": "It's a real problem and I do not have the confirmation that the workaround works. What is even more awkward is that my automation script that used to query a server every hour for few hundred requests started to fail suddenly, even without me changing anything on the machine. I guess they may have changed the configuration of the web server.\n\nStill, still problems occurs on latest distro of Ubuntu, with all patches and the last version of OpenSSL is one year old. We need to implement an workarou",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1906"
+  },
+  {
+    "id": "GH-1906-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-02-07",
+    "title": "Comment on #1906",
+    "body": "I agree that it's a real problem. I do not necessarily agree that Requests needs a workaround for every bug in any of our dependencies. \n\nWhat is not clear to me at this time is how severe this bug is, how widespread it is, and how easy it is to work around. It's also not easy for me to find those things out today: I'm at a conference and won't have time near a laptop. It would be useful if @sigmavirus24 could take a look: otherwise I'll have to dig into it tomorrow. \n\nThe key thing to know is t",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1906"
+  },
+  {
+    "id": "GH-1336",
+    "type": "issue",
+    "status": "closed",
+    "date": "2013-04-30",
+    "title": "Set cookie on 401",
+    "body": "If a 401 response contains a Set-Cookie header, that header is not returned on the subsequent AUTH.\n\nAn application requiring that cookie ( e.g. session id ) on the AUTH fails.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Bug"
+    ]
+  },
+  {
+    "id": "GH-1336-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-04-30",
+    "title": "Comment on #1336",
+    "body": "`HTTPDigestAuth.handle_401()` needs to persist cookies. Thanks for reporting this! I'm marking this as contributor friendly, anyone who wants it should take it. I'm looking at @gazpachoking and @sigmavirus24, they're the cookie masters here.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1336"
+  },
+  {
+    "id": "GH-1336-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-04-30",
+    "title": "Comment on #1336",
+    "body": "No problem, thanks for the awesome library.\n\nThe is a simple workaround in the time being if anyone needs it.  It may not work in all situations but it should for regular session ids..\n\n\"\"\" GET on the URL that requires authentication, just for the cookies \"\"\"\nreq = requests.get(authUrl)\n\n\"\"\" Start the session already holding the cookies \"\"\"\nsess = requests.Session()\nsess.cookies = req.cookies\n\n\"\"\" Session should now auth with the session cookies present \"\"\"\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1336"
+  },
+  {
+    "id": "GH-1336-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-04-30",
+    "title": "Comment on #1336",
+    "body": "Hmm, I took a bit of a peek. So, should a `Session` persist response cookies before and after calling hooks then?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1336"
+  },
+  {
+    "id": "GH-771",
+    "type": "issue",
+    "status": "closed",
+    "date": "2012-08-10",
+    "title": "socket leak (suspected due to redirection)",
+    "body": "It seems requests forgets to properly close a socket when a redirection occurs.\nSee the following gist for the code that causes the issue (at least here..): \nhttps://gist.github.com/3313868\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Bug"
+    ]
+  },
+  {
+    "id": "GH-771-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-08-10",
+    "title": "Comment on #771",
+    "body": "Have you tried the latest release? v0.13.6 fixed a bunch of socket leaking\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-771"
+  },
+  {
+    "id": "GH-771-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-08-10",
+    "title": "Comment on #771",
+    "body": "`Session.close()` was added in the new release, so it's possible that there's a problem.\n\nHowever I forked the gist to do a `lsof` automatically, as in bluehorn's test, and didn't see any problem under the master or develop branches: [https://gist.github.com/3318253]\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-771"
+  },
+  {
+    "id": "GH-771-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-08-11",
+    "title": "Comment on #771",
+    "body": "This is how it looks here, unfortunately :(\n\n$ cat 3318253/gistfile1.txt\nimport requests\nimport os\nimport subprocess\npid = os.getpid()\nreqsess = requests.session()\ntry:\n        r = reqsess.get(r'http://www.mouser.com/Search/Refine.aspx?Keyword=test')\n        d = r.text\nfinally:\n        reqsess.close()\n\nprint 'done, calling lsof'\nsubprocess.call(\"lsof -p%d -a -iTCP\" % (pid,), shell=True)\nprint 'done'\n$ git clone https://github.com/kennethreitz/requests.git\nCloning into 'requests'...\nremote: Count",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-771"
+  },
+  {
+    "id": "GH-749",
+    "type": "issue",
+    "status": "closed",
+    "date": "2012-08-01",
+    "title": "TLS SNI Support",
+    "body": "It seems I'm having problems using requests with servers that need TLS SNI support. When will requests have this feature? Is this something that is planned? \n\nThanks,\n--Ram\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-749-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-08-01",
+    "title": "Comment on #749",
+    "body": "Not posisble in Python 2.x on top of the stdlib's ssl module.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-749"
+  },
+  {
+    "id": "GH-749-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-08-02",
+    "title": "Comment on #749",
+    "body": "Twisted has it, right? Perhaps time to depend on pyopenssl or some other ssl module?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-749"
+  },
+  {
+    "id": "GH-749-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-08-02",
+    "title": "Comment on #749",
+    "body": "There's a pull request for urllib3 adding SNI support for Py32+, but still needs test coverage. https://github.com/shazow/urllib3/pull/89\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-749"
+  },
+  {
+    "id": "GH-1390",
+    "type": "issue",
+    "status": "closed",
+    "date": "2013-05-26",
+    "title": "Async mode seems to have disappeared",
+    "body": "Hey,\nI'm trying to find some kind of documentation about how to issue multiple concurrent HTTP requests using this library, but all the Googling and searching I'm doing points to outdated versions of this library. Is there a chance you can add back the docs? Even if they just mention the features are deprecated and point users in the correct location, it's probably useful.\n\nBest,\nKevin\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Planned"
+    ]
+  },
+  {
+    "id": "GH-1390-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-05-26",
+    "title": "Comment on #1390",
+    "body": "Hi Kevin, thanks for raising this issue!\n\nI'd have to say that [grequests](https://github.com/kennethreitz/grequests) is likely to be the right way to go about this. It might be worth grequests to the documentation, in fact. I'll have a think about it. =)\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1390"
+  },
+  {
+    "id": "GH-1390-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-05-26",
+    "title": "Comment on #1390",
+    "body": "There is also https://pypi.python.org/pypi/requests-futures/. I haven't used it, so no promises.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1390"
+  },
+  {
+    "id": "GH-1390-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-05-26",
+    "title": "Comment on #1390",
+    "body": "Sure... the grequests documentation is fairly lacking though, https://github.com/kennethreitz/grequests\n\nI keep getting an error using grequests with requests version 1.2.2, I'll raise an issue on the other repo.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1390"
+  },
+  {
+    "id": "GH-2338",
+    "type": "issue",
+    "status": "closed",
+    "date": "2014-11-13",
+    "title": "Proxy not working",
+    "body": "This code will work on my personal laptop, but then when I move to a windows server where we have to use a proxy to access the outside world, I get a 407 error. I added the proxies to this (just like I have setup in my Internet explorer settings that work). Any ideas?\n\nimport requests\nproxies = {\n    \"http\": \"10.51.1.140:8080\",\n    \"https\": \"10.51.1.140:8080\",\n}\nr = requests.get('https://epfws.usps.gov/ws/resources/epf/version', proxies=proxies)\nprint(r.text)\n\nHere is what I get:\n\nG:\\Python34>python uspsver.py\nTraceback (most recent call last):\n  File \"G:\\Python34\\lib\\site-packages\\requests-2.4.3-py3.4.egg\\requests\\packages\n\\urllib3\\connectionpool.py\", line 511, in urlopen\n    conn = self._get_conn(timeout=pool_timeout)\n  File \"G:\\Python34\\lib\\site-packages\\requests-2.4.3-py3.4.egg\\requests\\packages\n\\urllib3\\connectionpool.py\", line 231, in _get_conn\n    return conn or self._new_conn()\n  File \"G:\\Python34\\lib\\site-packages\\requests-2.4.3-py3.4.egg\\requests\\packages\n\\urllib3\\connectionp",
+    "referenced_files": [
+      "uspsver.py",
+      "connectionpool.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-2338-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-11-13",
+    "title": "Comment on #2338",
+    "body": "The error here is extremely clear: _407 Proxy Authentication Required_.\n\nYou need to send some user credentials to the proxy. The real risk here is that the proxy is a Windows domain auth proxy, in which case this will be extremely difficult.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2338"
+  },
+  {
+    "id": "GH-2338-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-11-13",
+    "title": "Comment on #2338",
+    "body": "Yep. Clear. But here is the deal. I do NOT have to send in any credentials when using via my internet browser. I will try with user and password and see what it does...I really don't want to have to do that though. \n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2338"
+  },
+  {
+    "id": "GH-2338-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-11-13",
+    "title": "Comment on #2338",
+    "body": "I'm not surprised. That's because you'll be doing some form of domain auth: maybe NTLM, maybe Kerberos. Either way it is extremely difficult to authenticate with a proxy that requires this kind of auth from Python, and to my knowledge there is no project that does so with requests.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2338"
+  },
+  {
+    "id": "GH-3213",
+    "type": "issue",
+    "status": "closed",
+    "date": "2016-05-21",
+    "title": "Importing requests is fairly slow",
+    "body": "We are using requests in our projects, and it is working great. Unfortunately, for our CLI tools, using requests is an issue because it is slow to import. E.g. on my 2014 macbook:\n\n```\npython -c \"import requests\"\n```\n\nTakes close to 90 ms.\n\nIs optimizing import time worth of consideration for the project ?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-3213-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2016-05-21",
+    "title": "Comment on #3213",
+    "body": "This is almost certainly the result of CFFI. Can you print what libraries you have installed in your environment (`pip freeze`)?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-3213"
+  },
+  {
+    "id": "GH-3213-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2016-05-21",
+    "title": "Comment on #3213",
+    "body": "This is not linked to cffi (I don't have it installed). I did the test w/ a quasi empty virtualenv:\n\n```\n$ pip list\npip (8.1.2)\nrequests (2.10.0)\nsetuptools (21.1.0)\nwheel (0.24.0)\n$ time python -c \"import requests\"\n\nreal    0m0.090s\nuser    0m0.061s\nsys 0m0.026s\n```\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-3213"
+  },
+  {
+    "id": "GH-3213-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2016-05-21",
+    "title": "Comment on #3213",
+    "body": "I have a 2012 Macbook pro:, using a slightly different way of measuring the import time:\n\n```\n$ pip list\npip (8.0.2)\nrequests (2.10.0)\nsetuptools (19.6.2)\nwheel (0.26.0)\n$ python -m timeit -n 10000000 'import requests'\n10000000 loops, best of 3: 0.571 usec per loop\n```\n\nI also upgraded pip and setuptools to match your environment:\n\n```\n$ pip list\npip (8.1.2)\nrequests (2.10.0)\nsetuptools (21.1.0)\nwheel (0.26.0)\n$ python -m timeit -n 10000000 'import requests'\n10000000 loops, best of 3: 0.59 usec ",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-3213"
+  },
+  {
+    "id": "GH-2935",
+    "type": "issue",
+    "status": "closed",
+    "date": "2015-12-18",
+    "title": "KeyError in connectionpool?",
+    "body": "I'm getting a weird error during this call `conn = old_pool.get(block=False)` in connectionpool.py:410.\nThe Error in Sentry is: `Queue in get, KeyError: (1, True)`\n\nAnd this is the  traceback, which doesn't make sense, as `requests/packages/urllib3/connectionpool.py` catches that Empty exception; plus I have no idea what that KeyError is coming from ... any ideas?:\n\n``` python\nStacktrace (most recent call last):\n\n  File \"pac/business/views.py\", line 49, in get_eticket\n    response = requests.get(url, timeout=timeout, verify=False)\n  File \"requests/api.py\", line 69, in get\n    return request('get', url, params=params, **kwargs)\n  File \"requests/api.py\", line 54, in request\n    session.close()\n  File \"requests/sessions.py\", line 649, in close\n    v.close()\n  File \"requests/adapters.py\", line 264, in close\n    self.poolmanager.clear()\n  File \"requests/packages/urllib3/poolmanager.py\", line 99, in clear\n    self.pools.clear()\n  File \"requests/packages/urllib3/_collections.py\", line 93, in ",
+    "referenced_files": [
+      "poolmanager.py",
+      "_collections.py",
+      "sessions.py",
+      "api.py",
+      "views.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Bug",
+      "Needs More Information"
+    ]
+  },
+  {
+    "id": "GH-2935-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-12-18",
+    "title": "Comment on #2935",
+    "body": "@Kronuz What version of requests are you using, please?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2935"
+  },
+  {
+    "id": "GH-2935-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-12-18",
+    "title": "Comment on #2935",
+    "body": "Sorry, forgot to say. I'm using v2.8.1, from PyPI.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2935"
+  },
+  {
+    "id": "GH-2935-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-12-18",
+    "title": "Comment on #2935",
+    "body": "Are you running Python 3?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2935"
+  },
+  {
+    "id": "GH-465",
+    "type": "issue",
+    "status": "closed",
+    "date": "2012-02-29",
+    "title": "no way to read uncompressed content as file-like object",
+    "body": "According to the documentation, there are three ways to read the content of the response: `.text`, `.content` and `.raw`. The first two consider the transfer encoding and decompress the stream automatically when producing their in-memory result. However, especially for the case that the result is large, there is currently no simple way to get at the decompressed result in the form of a file-like object, e.g. to pass it straight into an XML or Json parser.\n\nFrom the point of view of a library that aims to make HTTP requests user friendly, why should a user have to care about something as low-level as the compression type of the stream that was internally negotiated between the web server and the library? After all, it's the library's \"fault\" if it defaults to accepting such a stream. In this light, the `.raw` stream is a bit too raw for my taste.\n\nMaybe a fourth property like `.stream` might provide a better abstraction level?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-465-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-02-29",
+    "title": "Comment on #465",
+    "body": "`Response.iter_content`\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-465"
+  },
+  {
+    "id": "GH-465-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-02-29",
+    "title": "Comment on #465",
+    "body": "Erm, no, that's an iterator. I was asking for a file-like object, i.e. something that document processors can read from directly.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-465"
+  },
+  {
+    "id": "GH-465-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-02-29",
+    "title": "Comment on #465",
+    "body": "It would be pretty simple to make a file-like object with `iter_content`\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-465"
+  },
+  {
+    "id": "GH-3948",
+    "type": "issue",
+    "status": "closed",
+    "date": "2017-03-31",
+    "title": "Requests not working in a Docker container",
+    "body": "Hi\r\n\r\nThats the old story about SSL not working with requests, but one step further.... Docker containers\r\n\r\nI have an application that uses requests, and it works fine in my local machine, but, when deploying it in a Docker container, i am having an error with requests module (SSL error)\r\n\r\n\r\n[2017-03-31 11:32:29,863] ERROR in app: Exception on /send [POST]\r\nTraceback (most recent call last):\r\n  File \"/usr/local/lib/python2.7/dist-packages/flask/app.py\", line 1982, in wsgi_app\r\n    response = self.full_dispatch_request()\r\n  File \"/usr/local/lib/python2.7/dist-packages/flask/app.py\", line 1614, in full_dispatch_request\r\n    rv = self.handle_user_exception(e)\r\n  File \"/usr/local/lib/python2.7/dist-packages/flask/app.py\", line 1517, in handle_user_exception\r\n    reraise(exc_type, exc_value, tb)\r\n  File \"/usr/local/lib/python2.7/dist-packages/flask/app.py\", line 1612, in full_dispatch_request\r\n    rv = self.dispatch_request()\r\n  File \"/usr/local/lib/python2.7/dist-packages/flask/app.py\", ",
+    "referenced_files": [
+      "app.py"
+    ],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-3948-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2017-03-31",
+    "title": "Comment on #3948",
+    "body": "Can you run `openssl version` in your container?",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-3948"
+  },
+  {
+    "id": "GH-3948-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2017-03-31",
+    "title": "Comment on #3948",
+    "body": "This can also very definitely be related to the Python version, we'd like to know that as well.",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-3948"
+  },
+  {
+    "id": "GH-3948-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2017-03-31",
+    "title": "Comment on #3948",
+    "body": "Hi\r\n\r\nPython 2.7 (12)\r\nOpenssl 1.0.2g\r\n\r\nThanks",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-3948"
+  },
+  {
+    "id": "GH-2424",
+    "type": "issue",
+    "status": "closed",
+    "date": "2015-01-25",
+    "title": "Consider Requests' Inclusion in Python 3.5's Standard Library",
+    "body": "There's a lot to this, but I'll keep it simple...\n\nWould the Python community, as a whole, benefit from Requests being added into the standard library? \n\nWould love to hear your thoughts and opinions on the subject!\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Propose Close"
+    ]
+  },
+  {
+    "id": "GH-2424-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-01-25",
+    "title": "Comment on #2424",
+    "body": "Yes, because it simplifies the entire process and does not sacrifice the performance. So yes.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2424"
+  },
+  {
+    "id": "GH-2424-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-01-25",
+    "title": "Comment on #2424",
+    "body": "- What kind of impact would this have on Requests' ability to evolve and grow?\n- Does Requests' release frequency jive with that of Python's? A big difference here might be a good indication that stdlib isn't the right home for Requests.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2424"
+  },
+  {
+    "id": "GH-2424-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-01-25",
+    "title": "Comment on #2424",
+    "body": "Let's CC some people whose opinions we care strongly about:\n\n@shazow @kevinburke @dstufft @alex @sigmavirus24\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2424"
+  },
+  {
+    "id": "GH-2409",
+    "type": "issue",
+    "status": "closed",
+    "date": "2015-01-15",
+    "title": "Consecutive requests with Session() raises 404",
+    "body": "In [1]: import requests\nIn [2]: s = requests.Session()\nIn [3]: s.get('https://www.flavourly.com/start-subscription/12/', verify=False)\nOut[3]: &lt;Response [200]&gt;\nIn [4]: s.get('https://www.flavourly.com/start-subscription/12/', verify=False)\nOut[4]: &lt;Response [404]&gt;\n\nIs it me or is this a bug? I've checked and it only happens in versions higher than 2.3.0.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-2409-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-01-15",
+    "title": "Comment on #2409",
+    "body": "I don't think it's a bug, I think it's because of cookies. Flavourly doesn't seem to like the cookies we're sending back. Try checking the difference between the value of `s.cookies` after the first request, once in something where you don't see the 'bug', and once in a version where you do.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2409"
+  },
+  {
+    "id": "GH-2409-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-01-15",
+    "title": "Comment on #2409",
+    "body": "In fact, I think the bug is on Flavourly's end, because the history is this:\n\n``` python\n>>> import requests\n>>> s = requests.Session()\n>>> r1 = s.get('https://www.flavourly.com/start-subscription/12/')\n>>> r1.history\n[<Response [302]>, <Response [301]>]\n>>> for r in r1.history:\n...     print r.url\n... \nhttps://www.flavourly.com/start-subscription/12/\nhttp://www.flavourly.com/signup/\n>>> print r.url\nhttp://www.flavourly.com/signup/\n```\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2409"
+  },
+  {
+    "id": "GH-2409-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-01-15",
+    "title": "Comment on #2409",
+    "body": "But the second time around, they 404 on the signup URL:\n\n``` python\n>>> r2 = s.get('https://www.flavourly.com/start-subscription/12/')\n>>> for r in r2.history:\n...     print r.url\n... \nhttps://www.flavourly.com/start-subscription/12/\n>>> print r2.url\nhttps://www.flavourly.com/signup/\n```\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2409"
+  },
+  {
+    "id": "GH-2467",
+    "type": "issue",
+    "status": "closed",
+    "date": "2015-03-02",
+    "title": "timeout issues for chunked responses",
+    "body": "When I set a timeout value for my simple GET request, the `requests.get` call takes a really long time to complete when I don't iterate over the returned content.  If I iterate over the content, the `requests.get` call comes back very quickly.  I've delved pretty deep into the requests source code and can't figure out what the issue is.\n\nHere is a test case to illustrate my issue: https://gist.github.com/zsalzbank/90ebcaaf94f6c34e9559\n\nWhat I would expect to happen is that the non-streamed and non-iterated responses would return just as quickly as all the other tests, but instead, they take 25x longer.  When the timeout is removed, the responses come back quickly as well.\n\nFrom my understanding of the timeout parameter, it is only timing out for the initial data response from the server.  I know that some data comes back quickly because I modified the requests library and printed out the data as soon as it comes back (added a `print` after this line: https://github.com/kennethreitz/req",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-2467-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-03-03",
+    "title": "Comment on #2467",
+    "body": "Can you post your values? Because I don't see this at all:\n\nT=10, stream iter took: 0.515799999237\nT=10, stream all took: 0.428910970688\nT=10, no stream took: 0.423730134964\nT=None, stream iter took: 0.422012805939\nT=None, stream all took: 0.445449113846\nT=None, no stream took: 0.433798074722\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2467"
+  },
+  {
+    "id": "GH-2467-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-03-03",
+    "title": "Comment on #2467",
+    "body": "Oh _hey_, that's because I ran on Python 2. If I run on Python 3, I definitely see this effect:\n\nT=10, stream iter took: 0.4896872043609619\nT=10, stream all took: 4.6765148639678955\nT=10, no stream took: 5.007489919662476\nT=None, stream iter took: 0.4465291500091553\nT=None, stream all took: 0.43279504776000977\nT=None, no stream took: 0.4505140781402588\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2467"
+  },
+  {
+    "id": "GH-2467-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2015-03-03",
+    "title": "Comment on #2467",
+    "body": "Switching to HTTP solves this problem:\n\nT=10, stream iter took: 0.28220510482788086\nT=10, stream all took: 0.24484610557556152\nT=10, no stream took: 0.20595622062683105\nT=None, stream iter took: 0.2057638168334961\nT=None, stream all took: 0.2119450569152832\nT=None, no stream took: 0.21066498756408691\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2467"
+  },
+  {
+    "id": "GH-2371",
+    "type": "issue",
+    "status": "closed",
+    "date": "2014-12-05",
+    "title": "requests has poor performance streaming large binary responses",
+    "body": "https://github.com/alex/http-client-bench contains the benchmarks I used.\n\nThe results are something like:\n\n|  | requests/http | socket |\n| --- | --- | --- |\n| CPython | 12MB/s | 200MB/s |\n| PyPy | 80MB/s | 300MB/s |\n| Go | 150MB/s | n/a |\n\nrequests imposes a considerable overhead compared to a socket, particularly on CPython.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Propose Close"
+    ]
+  },
+  {
+    "id": "GH-2371-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-12-05",
+    "title": "Comment on #2371",
+    "body": "That overhead is unexpectedly large. However, avoiding it might be tricky.\n\nThe big problem is that we do quite a lot of processing per chunk. That's all the way down the stack: requests, urllib3 and httplib. It would be extremely interesting to see where the time is being spent to work out who is causing the inefficiency.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2371"
+  },
+  {
+    "id": "GH-2371-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-12-05",
+    "title": "Comment on #2371",
+    "body": "guess a next step would be to try profiling httplib / urllib3 to see the\nperformance there?\n\n## \n\nKevin Burke\nphone: 925.271.7005 | twentymilliseconds.com\n\nOn Thu, Dec 4, 2014 at 5:01 PM, Cory Benfield notifications@github.com\nwrote:\n\n> That overhead is unexpectedly large. However, avoiding it might be tricky.\n> \n> The big problem is that we do quite a lot of processing per chunk. That's\n> all the way down the stack: requests, urllib3 and httplib. It would be\n> extremely interesting to see where",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2371"
+  },
+  {
+    "id": "GH-2371-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2014-12-05",
+    "title": "Comment on #2371",
+    "body": "Just ran benchmarks with urllib3:\n\nPyPy: 120MB/s\nCPython: 70MB/s\n\nAnd I re-ran CPython + requests: 35MB/s\n\n(My machine seems to be experiencing a far bit of noise in benchmarks, if anyone has a quieter system they can these on, that'd be awesome)\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-2371"
+  },
+  {
+    "id": "GH-1622",
+    "type": "issue",
+    "status": "closed",
+    "date": "2013-09-25",
+    "title": "Requests 2.0.0 breaks SSL proxying via https_port of Squid.",
+    "body": "For a Squid configuration of:\n\n```\nhttp_port 3128\nhttps_port 3129 cert=/usr/local/opt/squid/etc/ssl/squid.crt key=/usr/local/opt/squid/etc/ssl/squid.key\n```\n\nAnd test names where:\n\nThe 'http_port' annotation indicates whether Squid HTTP port was used.\n\nThe 'https_port' annotation indicates whether Squid HTTPS port was used.\n\nThe 'scheme' annotation in test names refers to whether the scheme was part of proxy definition in proxies dictionary passed to requests\n\n```\nno_scheme --> { 'https': 'localhost:3129' }\nhttp_scheme --> { 'https': 'http://localhost:3129' }\nhttps_scheme --> { 'https': 'https://localhost:3129' }\n```\n\nResults for different requests versions are:\n\n```\n                    requests        0.9.3   1.2.3   2.0.0\n\n                    no_proxy        PASS    PASS    PASS\n         http_port_no_scheme        PASS    FAIL    FAIL\n  http_port_with_http_scheme        PASS    PASS    PASS\n http_port_with_https_scheme        FAIL    FAIL    PASS\n        https_port_no_scheme        F",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": [
+      "Bug",
+      "Propose Close"
+    ]
+  },
+  {
+    "id": "GH-1622-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-09-25",
+    "title": "Comment on #1622",
+    "body": "Unless someone else beats me to it, I'll probably take a look at duplicating this weekend. I have pretty much no context on the proxy work though so if anyone with some background on that wants to pair on this let me know.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1622"
+  },
+  {
+    "id": "GH-1622-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-09-25",
+    "title": "Comment on #1622",
+    "body": "To explain more about what has been broken. Consider the following;\n\nrequests - 1.2.3\n\nhttp_port_no_scheme (FAIL) - As no scheme is provided, requests will use the scheme of the target URL, which in these tests is a 'https' request. It therefore attempts to connect to http_port using a SSL connection, which will fail as Squid isn't expecting that on that port. Expected result.\n\nhttp_port_with_http_scheme (PASS) - Scheme provided was 'http', which means that requests connects to Squid over a non ",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1622"
+  },
+  {
+    "id": "GH-1622-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2013-09-25",
+    "title": "Comment on #1622",
+    "body": "This is a good catch, and thanks so much for the bug report. The problem is almost certainly in the underlying urllib3 implementation of the proxy behaviour though. Let's not raise an issue there just yet until we can isolate the problem, but I think the fix will have to be in that library.\n\nHey @schlamar, can you take a look at this?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-1622"
+  },
+  {
+    "id": "GH-968",
+    "type": "issue",
+    "status": "closed",
+    "date": "2012-11-27",
+    "title": "Switch to Apache 2",
+    "body": "I've been wanting to do this for a long time. \n\nI don't care bout incompatibility with GPLv2.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-968-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-11-27",
+    "title": "Comment on #968",
+    "body": "Evaluate licenses of vendored libraries (NOTICES) for compatibility.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-968"
+  },
+  {
+    "id": "GH-968-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-11-27",
+    "title": "Comment on #968",
+    "body": "Shouldn't be a problem.\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-968"
+  },
+  {
+    "id": "GH-968-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2012-11-27",
+    "title": "Comment on #968",
+    "body": "Why not MIT (or Zoidberg)?\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-968"
+  },
+  {
+    "id": "GH-6432",
+    "type": "issue",
+    "status": "closed",
+    "date": "2023-04-26",
+    "title": "The latest version of requests (2.29.0) does not support urllib3 2.0.0",
+    "body": "## The latest version of ``requests`` (``2.29.0``) does not support ``urllib3`` ``2.0.0``\r\n\r\n``urllib3`` ``2.0.0`` was just released: https://github.com/urllib3/urllib3/releases/tag/2.0.0\r\n\r\nBut currently ``requests`` ``2.29.0`` has a range bound on it: ``<1.27 and >=1.21.1`` for ``urllib3``.\r\n\r\nIf you try to install a package that has ``urllib3==2.0.0`` as a dependency (while using the latest version of ``requests``), there will be errors:\r\n\r\n```\r\n<PACKAGE> depends on urllib3==2.0.0\r\nrequests 2.29.0 depends on urllib3<1.27 and >=1.21.1\r\n```\r\n\r\nExpecting ``requests`` to support the latest version of ``urllib3``.\r\n\r\n(For Python 3.7 or newer)\r\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "resolved_by": null,
+    "labels": []
+  },
+  {
+    "id": "GH-6432-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2023-04-26",
+    "title": "Comment on #6432",
+    "body": "Hi @mdmintz, this is intentional as discussed [here](https://github.com/psf/requests/pull/6430#issuecomment-1522542220). We'll move the pin once we get more data points on any issues in the major version bump. We have a responsibility to keep the majority of the Python ecosystem stable during the transition.",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-6432"
+  },
+  {
+    "id": "GH-6432-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2023-04-26",
+    "title": "Comment on #6432",
+    "body": "@nateprewitt I would like to note that if requests blocks urllib3 2.0.0 and everyone has requests installed for something, most people will not be able to get any new data about urllib3 2.0.0 in practice because it just cannot be installed. Is that picture missing something?\r\nRegarding the blast radius mentioned at https://github.com/psf/requests/pull/6430#issuecomment-1522542220 I would like to note that the responsibility is with every project using urllib3 directly, not with requests. Why wou",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-6432"
+  },
+  {
+    "id": "GH-6432-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2023-04-26",
+    "title": "Comment on #6432",
+    "body": "Many, if not most, projects pull urllib3 into their closure through another dependency. Pinning transitive dependencies, while good practice through something like a lockfile, is not widely observed. We have a decade of issues on this project as empirical data on that. Often times, users aren't even aware they're using Requests, let alone urllib3. Those are the cases where this can go wrong very easily.\r\n\r\nWe'll likely move the pin within the next week, but pushing a major version update out isn",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-6432"
+  },
+  {
+    "id": "GH-PR-7431",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-05-13",
+    "title": "Fix mutability issues with headers input types",
+    "body": "We already got a helpful email, lack of header mutability in the typing contract is creating friction for some code bases. I think we'd started to go down this route but it got lost in the cleanup. I'm going to stage this as a known issue for a 2.34.1 but we'll likely wait a day or two before cutting another release to see what other feedback we missed.",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": []
+  },
+  {
+    "id": "GH-PR-7431-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-05-13",
+    "title": "Comment on PR #7431",
+    "body": "This has caused the same issue as #7426\r\n\r\n```py\r\n# foo.py\r\nimport requests\r\nrequests.get(\"http://localhost\", headers={\"X-Foo\": \"bar\"})\r\n```\r\n```sh\r\n$ ty check foo.py\r\nAll checks passed!\r\n```\r\n\r\n```py\r\n# foo.py\r\nimport requests\r\nheaders={\"X-Foo\": \"bar\"}\r\nrequests.get(\"http://localhost\", headers=headers)\r\n```\r\n```sh\r\n$ ty check foo.py\r\nerror[invalid-argument-type]: Argument to function `get` is incorrect\r\n --> foo.py:4:34\r\n  |\r\n4 | requests.get(\"http://localhost\", headers=headers)\r\n  |           ",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7431"
+  },
+  {
+    "id": "GH-PR-7431-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-05-13",
+    "title": "Comment on PR #7431",
+    "body": "There's some tension here in usage that I'm a bit at a loss for how to address. I saw [this](https://results.pre-commit.ci/run/github/1446467/1778702053.hj4Eo_b5Q6K92VNAKCosPw) in `pip` right before you left this comment which is the same failure mode.\r\n\r\n`Mapping` works for the `dict[str, str]` case for the same reasons as #7426 and #7434. `Requests.headers.update()` causes issues for type checkers though. `MutableMapping` covers the modification case, but introduces the covariance issue since ",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7431"
+  },
+  {
+    "id": "GH-PR-7431-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-05-13",
+    "title": "Comment on PR #7431",
+    "body": "Typeshed got around this issue by just labeling [headers on Request](https://github.com/python/typeshed/blob/536aeeb4396a10a8ba67d15a7acdffdd69444e1f/stubs/requests/requests/models.pyi#L65) as `Incomplete` which is just an alias for `Any`.\r\n\r\nWe either need to lie about what we accept with `Mapping` to support the input case or lie about what we store to fix the modification case. There's a runtime change of wrapping everything in a dict on intake, but that's certainly going to break someone's c",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7431"
+  },
+  {
+    "id": "GH-PR-7596",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-07-27",
+    "title": "Bump the actions group with 2 updates",
+    "body": "Bumps the actions group with 2 updates: [actions/setup-python](https://github.com/actions/setup-python) and [zizmorcore/zizmor-action](https://github.com/zizmorcore/zizmor-action).\n\nUpdates `actions/setup-python` from 6.3.0 to 7.0.0\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/actions/setup-python/releases\">actions/setup-python's releases</a>.</em></p>\n<blockquote>\n<h2>v7.0.0</h2>\n<h2>What's Changed</h2>\n<h3>Enhancements</h3>\n<ul>\n<li>Migrate to ESM and upgrade dependencies by <a href=\"https://github.com/priyagupta108\"><code>@​priyagupta108</code></a> in <a href=\"https://redirect.github.com/actions/setup-python/pull/1330\">actions/setup-python#1330</a></li>\n<li>Pin SHA commits and update docs with latest versions by <a href=\"https://github.com/HarithaVattikuti\"><code>@​HarithaVattikuti</code></a> in <a href=\"https://redirect.github.com/actions/setup-python/pull/1338\">actions/setup-python#1338</a></li>\n<li>Remove the pip-install input by <a h",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": [
+      "dependencies",
+      "github_actions"
+    ]
+  },
+  {
+    "id": "GH-PR-7597",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-07-27",
+    "title": "Bump https://github.com/astral-sh/ruff-pre-commit from v0.15.21 to 0.15.22 in the pre-commit group",
+    "body": "Bumps the pre-commit group with 1 update: [https://github.com/astral-sh/ruff-pre-commit](https://github.com/astral-sh/ruff-pre-commit).\n\nUpdates `https://github.com/astral-sh/ruff-pre-commit` from v0.15.21 to 0.15.22\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/astral-sh/ruff-pre-commit/releases\">https://github.com/astral-sh/ruff-pre-commit's releases</a>.</em></p>\n<blockquote>\n<h2>v0.15.22</h2>\n<p>See: <a href=\"https://github.com/astral-sh/ruff/releases/tag/0.15.22\">https://github.com/astral-sh/ruff/releases/tag/0.15.22</a></p>\n</blockquote>\n</details>\n<details>\n<summary>Commits</summary>\n<ul>\n<li><a href=\"https://github.com/astral-sh/ruff-pre-commit/commit/2700fd5671c633760d912769c041bfcde2b9a01b\"><code>2700fd5</code></a> Mirror: 0.15.22</li>\n<li>See full diff in <a href=\"https://github.com/astral-sh/ruff-pre-commit/compare/v0.15.21...v0.15.22\">compare view</a></li>\n</ul>\n</details>\n<br />\n\n\n[![Dependabot compatibility score](https://depe",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": [
+      "dependencies",
+      "pre_commit"
+    ]
+  },
+  {
+    "id": "GH-PR-7591",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-07-20",
+    "title": "Bump the actions group with 3 updates",
+    "body": "Bumps the actions group with 3 updates: [github/codeql-action/init](https://github.com/github/codeql-action), [github/codeql-action/autobuild](https://github.com/github/codeql-action) and [github/codeql-action/analyze](https://github.com/github/codeql-action).\n\nUpdates `github/codeql-action/init` from 4.36.0 to 4.37.0\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/github/codeql-action/releases\">github/codeql-action/init's releases</a>.</em></p>\n<blockquote>\n<h2>v4.37.0</h2>\n<ul>\n<li>Update default CodeQL bundle version to <a href=\"https://github.com/github/codeql-action/releases/tag/codeql-bundle-v2.26.0\">2.26.0</a>. <a href=\"https://redirect.github.com/github/codeql-action/pull/3995\">#3995</a></li>\n<li>In addition to the existing input format, the <code>config-file</code> input for the <code>codeql-action/init</code> step will soon support a new <code>[owner/]repo[@ref][:path]</code> format. All components except the repository name are opti",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": [
+      "dependencies",
+      "github_actions"
+    ]
+  },
+  {
+    "id": "GH-PR-7590",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-07-20",
+    "title": "Bump https://github.com/astral-sh/ruff-pre-commit from v0.15.20 to 0.15.21 in the pre-commit group",
+    "body": "Bumps the pre-commit group with 1 update: [https://github.com/astral-sh/ruff-pre-commit](https://github.com/astral-sh/ruff-pre-commit).\n\nUpdates `https://github.com/astral-sh/ruff-pre-commit` from v0.15.20 to 0.15.21\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/astral-sh/ruff-pre-commit/releases\">https://github.com/astral-sh/ruff-pre-commit's releases</a>.</em></p>\n<blockquote>\n<h2>v0.15.21</h2>\n<p>See: <a href=\"https://github.com/astral-sh/ruff/releases/tag/0.15.21\">https://github.com/astral-sh/ruff/releases/tag/0.15.21</a></p>\n</blockquote>\n</details>\n<details>\n<summary>Commits</summary>\n<ul>\n<li><a href=\"https://github.com/astral-sh/ruff-pre-commit/commit/01a675ea018f2fb714478a5ffb83fcea8374bb06\"><code>01a675e</code></a> Mirror: 0.15.21</li>\n<li><a href=\"https://github.com/astral-sh/ruff-pre-commit/commit/9b2d619fd568f52de990882f091cffb2a8b86760\"><code>9b2d619</code></a> Bump actions/checkout from 6.0.3 to 7.0.0 in the github-actions gro",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": [
+      "dependencies",
+      "pre_commit"
+    ]
+  },
+  {
+    "id": "GH-PR-7436",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-05-13",
+    "title": "Update JsonType containers to read-based collections",
+    "body": "The current definition for `JsonType` is constrained to `dict` for map-like objects but that introduces issues when input is explicitly typed.\r\n\r\nThe type checker is able to infer typing correctly with:\r\n\r\n```python\r\npayload = {\"test\": \"test\"}\r\nr = requests.post(url, json=payload)\r\n```\r\n\r\nbut not\r\n```python\r\npayload: dict[str, str] = {\"test\": \"test\"}\r\nr = requests.post(url, json=payload)\r\n```\r\n\r\nThis is due to the varied Value typing on `JsonType` and the mutability of `dict`. Changing it to `Mapping` which only exposes read interfacea allows us to check covariant value types. This works because the `json` input is never touched. It's taken from input and passed directly to `json.dumps` resulting in bytes. There's no access point in the pipeline to modify it later.\r\n\r\nWe're going to start with this expansion of the type to see if it works broadly. The goal is to avoid `Any` for JsonType if at all possible.",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": []
+  },
+  {
+    "id": "GH-PR-7436-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-07-20",
+    "title": "Comment on PR #7436",
+    "body": "The only issue with this is that the default `JSONEncoder`, used by `requests`, does _not_ cope with arbitrary `Mapping`s and `Sequence`s. So this will happily allow input that will then fail at runtime, e.g. https://github.com/psf/requests/issues/1380",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7436"
+  },
+  {
+    "id": "GH-PR-7562",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-07-09",
+    "title": "Bump https://github.com/astral-sh/ruff-pre-commit from v0.15.18 to 0.15.20 in the pre-commit group",
+    "body": "Bumps the pre-commit group with 1 update: [https://github.com/astral-sh/ruff-pre-commit](https://github.com/astral-sh/ruff-pre-commit).\n\nUpdates `https://github.com/astral-sh/ruff-pre-commit` from v0.15.18 to 0.15.20\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/astral-sh/ruff-pre-commit/releases\">https://github.com/astral-sh/ruff-pre-commit's releases</a>.</em></p>\n<blockquote>\n<h2>v0.15.20</h2>\n<p>See: <a href=\"https://github.com/astral-sh/ruff/releases/tag/0.15.20\">https://github.com/astral-sh/ruff/releases/tag/0.15.20</a></p>\n<h2>v0.15.19</h2>\n<p>See: <a href=\"https://github.com/astral-sh/ruff/releases/tag/0.15.19\">https://github.com/astral-sh/ruff/releases/tag/0.15.19</a></p>\n</blockquote>\n</details>\n<details>\n<summary>Commits</summary>\n<ul>\n<li><a href=\"https://github.com/astral-sh/ruff-pre-commit/commit/c59bba8fb259db0fec2bbb77ad8ba51ea7341b56\"><code>c59bba8</code></a> Mirror: 0.15.20</li>\n<li><a href=\"https://github.com/astral-sh/ruf",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": [
+      "dependencies",
+      "pre_commit"
+    ]
+  },
+  {
+    "id": "GH-PR-7562-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-07-06",
+    "title": "Comment on PR #7562",
+    "body": "Clearly something isn't working with the no patch version filter for pre-commit. I'll take a look later today.",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7562"
+  },
+  {
+    "id": "GH-PR-7562-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-07-07",
+    "title": "Comment on PR #7562",
+    "body": "I think this is broken in dependabot itself. They have two different parsing implementations for version strings and it doesn't look like they can handle v-prefixed versions for pre-commit correctly.\r\n\r\nGHA impl: https://github.com/dependabot/dependabot-core/blob/main/github_actions/lib/dependabot/github_actions/version.rb#L14-L43\r\nPre-commit impl: https://github.com/dependabot/dependabot-core/blob/main/pre_commit/lib/dependabot/pre_commit/version.rb#L9-L10\r\n\r\nThey have been [hacking around this",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7562"
+  },
+  {
+    "id": "GH-PR-7576",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-07-09",
+    "title": "Fix link to AI Policy in CONTRIBUTING.md",
+    "body": "The AI Policy is not accessible with a relative link inside .github folder, this PR fixes it.",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": []
+  },
+  {
+    "id": "GH-PR-7561",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-07-06",
+    "title": "Bump actions/setup-python from 6.2.0 to 6.3.0 in the actions group",
+    "body": "Bumps the actions group with 1 update: [actions/setup-python](https://github.com/actions/setup-python).\n\nUpdates `actions/setup-python` from 6.2.0 to 6.3.0\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/actions/setup-python/releases\">actions/setup-python's releases</a>.</em></p>\n<blockquote>\n<h2>v6.3.0</h2>\n<h2>What's Changed</h2>\n<h3>Enhancement</h3>\n<ul>\n<li>Add RHEL support and include Linux distro in cache keys by <a href=\"https://github.com/priyagupta108\"><code>@​priyagupta108</code></a> in <a href=\"https://redirect.github.com/actions/setup-python/pull/1323\">actions/setup-python#1323</a></li>\n<li>Fix pip cache error handling on Windows by <a href=\"https://github.com/priyagupta108\"><code>@​priyagupta108</code></a> in <a href=\"https://redirect.github.com/actions/setup-python/pull/1040\">actions/setup-python#1040</a></li>\n</ul>\n<h3>Dependency update</h3>\n<ul>\n<li>Upgrade minimatch from 3.1.2 to 3.1.5 by <a href=\"https://github.com/dependabot",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": [
+      "dependencies",
+      "github_actions"
+    ]
+  },
+  {
+    "id": "GH-PR-7551",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-06-29",
+    "title": "Bump https://github.com/astral-sh/ruff-pre-commit from v0.15.17 to 0.15.18 in the pre-commit group",
+    "body": "Bumps the pre-commit group with 1 update: [https://github.com/astral-sh/ruff-pre-commit](https://github.com/astral-sh/ruff-pre-commit).\n\nUpdates `https://github.com/astral-sh/ruff-pre-commit` from v0.15.17 to 0.15.18\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/astral-sh/ruff-pre-commit/releases\">https://github.com/astral-sh/ruff-pre-commit's releases</a>.</em></p>\n<blockquote>\n<h2>v0.15.18</h2>\n<p>See: <a href=\"https://github.com/astral-sh/ruff/releases/tag/0.15.18\">https://github.com/astral-sh/ruff/releases/tag/0.15.18</a></p>\n</blockquote>\n</details>\n<details>\n<summary>Commits</summary>\n<ul>\n<li><a href=\"https://github.com/astral-sh/ruff-pre-commit/commit/77039ccbba72c8aede339c5f8ae29b42aced0a2e\"><code>77039cc</code></a> Mirror: 0.15.18</li>\n<li>See full diff in <a href=\"https://github.com/astral-sh/ruff-pre-commit/compare/v0.15.17...v0.15.18\">compare view</a></li>\n</ul>\n</details>\n<br />\n\n\n[![Dependabot compatibility score](https://depe",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": [
+      "dependencies",
+      "pre_commit"
+    ]
+  },
+  {
+    "id": "GH-PR-7540",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-06-24",
+    "title": "Bump actions/checkout from 6.0.2 to 7.0.0 in the actions group",
+    "body": "Bumps the actions group with 1 update: [actions/checkout](https://github.com/actions/checkout).\n\nUpdates `actions/checkout` from 6.0.2 to 7.0.0\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/actions/checkout/releases\">actions/checkout's releases</a>.</em></p>\n<blockquote>\n<h2>v7.0.0</h2>\n<h2>What's Changed</h2>\n<ul>\n<li>block checking out fork pr for pull_request_target and workflow_run by <a href=\"https://github.com/aiqiaoy\"><code>@​aiqiaoy</code></a> in <a href=\"https://redirect.github.com/actions/checkout/pull/2454\">actions/checkout#2454</a></li>\n<li>Bump actions/publish-immutable-action from 0.0.3 to 0.0.4 in the minor-actions-dependencies group across 1 directory by <a href=\"https://github.com/dependabot\"><code>@​dependabot</code></a>[bot] in <a href=\"https://redirect.github.com/actions/checkout/pull/2458\">actions/checkout#2458</a></li>\n<li>Bump flatted from 3.3.1 to 3.4.2 by <a href=\"https://github.com/dependabot\"><code>@​dependabot</co",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": [
+      "dependencies",
+      "github_actions"
+    ]
+  },
+  {
+    "id": "GH-PR-7536",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-06-24",
+    "title": "Bump https://github.com/astral-sh/ruff-pre-commit from v0.15.16 to 0.15.17 in the pre-commit group",
+    "body": "[//]: # (dependabot-start)\n⚠️  **Dependabot is rebasing this PR** ⚠️ \n\nRebasing might not happen immediately, so don't worry if this takes some time.\n\nNote: if you make any changes to this PR yourself, they will take precedence over the rebase.\n\n---\n\n[//]: # (dependabot-end)\n\nBumps the pre-commit group with 1 update: [https://github.com/astral-sh/ruff-pre-commit](https://github.com/astral-sh/ruff-pre-commit).\n\nUpdates `https://github.com/astral-sh/ruff-pre-commit` from v0.15.16 to 0.15.17\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/astral-sh/ruff-pre-commit/releases\">https://github.com/astral-sh/ruff-pre-commit's releases</a>.</em></p>\n<blockquote>\n<h2>v0.15.17</h2>\n<p>See: <a href=\"https://github.com/astral-sh/ruff/releases/tag/0.15.17\">https://github.com/astral-sh/ruff/releases/tag/0.15.17</a></p>\n</blockquote>\n</details>\n<details>\n<summary>Commits</summary>\n<ul>\n<li><a href=\"https://github.com/astral-sh/ruff-pre-commit/commit/3b3f7c3f57",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": [
+      "dependencies",
+      "pre_commit"
+    ]
+  },
+  {
+    "id": "GH-PR-7536-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-06-24",
+    "title": "Comment on PR #7536",
+    "body": "psf added a requirement that all transitive dependencies be strictly pinned. This is causing issues with semi-retired pre-commit's GHA that uses [actions/cache](https://github.com/actions/cache) pinned at a tag.\r\n\r\nWe could reach out to Anthony and see if he'll move to a strict pin. Otherwise, we could move the action directly into our workflows (it's small) and pin it ourselves. We could also move to pre-k, but that introduces a significant number of JS dependencies I don't want in our CI.\r\n\r\n@",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7536"
+  },
+  {
+    "id": "GH-PR-7536-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-06-24",
+    "title": "Comment on PR #7536",
+    "body": "@asottile, apologies for the ping, it looks like issues are shut off for the [action repo](https://github.com/pre-commit/action) but it doesn't appear to be archived.\r\n\r\nWould you be willing to move the [`@v4` usage](https://github.com/pre-commit/action/blob/1b06ec171f2f6faa71ed760c4042bd969e4f8b43/action.yml#L15) to a strict pin? Totally fine if the answer is \"move to pre-commit.com\" or \"not planned\", just wanted to ask first.",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7536"
+  },
+  {
+    "id": "GH-PR-7536-C3",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-06-24",
+    "title": "Comment on PR #7536",
+    "body": "@nateprewitt search the issues and you can probably find the answer",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7536"
+  },
+  {
+    "id": "GH-PR-7539",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-06-24",
+    "title": "Inline pre-commit linting",
+    "body": "This PR moves us off of https://github.com/pre-commit/action to running pre-commit directly. This should avoid the transitive dependency pinning issues from #7536.\r\n\r\nI've also reduced our pin update frequency for `pre-commit` to minor versions since we're getting weekly dependabot updates that aren't necessary. This matches our existing constraints for other ecosystems.",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": []
+  },
+  {
+    "id": "GH-PR-7515",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-06-15",
+    "title": "Bump https://github.com/astral-sh/ruff-pre-commit from v0.15.15 to 0.15.16 in the pre-commit group",
+    "body": "Bumps the pre-commit group with 1 update: [https://github.com/astral-sh/ruff-pre-commit](https://github.com/astral-sh/ruff-pre-commit).\n\nUpdates `https://github.com/astral-sh/ruff-pre-commit` from v0.15.15 to 0.15.16\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/astral-sh/ruff-pre-commit/releases\">https://github.com/astral-sh/ruff-pre-commit's releases</a>.</em></p>\n<blockquote>\n<h2>v0.15.16</h2>\n<p>See: <a href=\"https://github.com/astral-sh/ruff/releases/tag/0.15.16\">https://github.com/astral-sh/ruff/releases/tag/0.15.16</a></p>\n</blockquote>\n</details>\n<details>\n<summary>Commits</summary>\n<ul>\n<li><a href=\"https://github.com/astral-sh/ruff-pre-commit/commit/22f0422809455ec89ffdcf5a00170ba816e42ddb\"><code>22f0422</code></a> Mirror: 0.15.16</li>\n<li>See full diff in <a href=\"https://github.com/astral-sh/ruff-pre-commit/compare/v0.15.15...v0.15.16\">compare view</a></li>\n</ul>\n</details>\n<br />\n\n\n[![Dependabot compatibility score](https://depe",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": [
+      "dependencies",
+      "pre_commit"
+    ]
+  },
+  {
+    "id": "GH-PR-7505",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-06-09",
+    "title": "Add hasattr checks for remaining protocol isinstance checks",
+    "body": "This PR is a successor to #7502. The proxied-read case appears in the standard library which points to it being a pretty well established pattern. A quick search shows there are two other places this was missed in.\r\n\r\nRather than put `or hasattr(data, \"read\")` everywhere we use want to use `SupportsRead`, this combines it into a single check that scopes typing correctly for proxy objects. That should hopefully avoid missing it for future checks as well.",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": []
+  },
+  {
+    "id": "GH-PR-7502",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-06-08",
+    "title": "Fix `_encode_files` detection for `__getattr__`-based file wrappers",
+    "body": "",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": []
+  },
+  {
+    "id": "GH-PR-7502-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-06-08",
+    "title": "Comment on PR #7502",
+    "body": "This is a follow up to https://github.com/psf/requests/pull/7433, that fixes support for NamedTemporaryFile following https://github.com/psf/requests/commit/561e4b6889f53584c39a67f8794c53a414f68481.\r\n\r\nWhen checking out 2.33.1, the tests pass without the source change.\r\nWithout this PR, the `test_post_named_tempfile` test fails with:\r\n\r\n```TypeError: a bytes-like object is required, not '_TemporaryFileWrapper'```",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7502"
+  },
+  {
+    "id": "GH-PR-7496",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-06-04",
+    "title": "Improve static typing of 3rd party imports ",
+    "body": "This adds `chardet`, `cryptography`, and `PyOpenSSL` to the `typecheck` dependency group. This way, Pyright is able to resolve these imports, removing the need for a bunch of `# type: ignore` comments. \n\nI verified that mypy (2.1.0) doesn't report any new errors.\n\nAnd in case anyone is wondering: I didn't use any AI for this (I'm pretty sure I'm a human).",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": []
+  },
+  {
+    "id": "GH-PR-7496-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-06-04",
+    "title": "Comment on PR #7496",
+    "body": "Thank you ",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7496"
+  },
+  {
+    "id": "GH-PR-7497",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-06-08",
+    "title": "Disable commonly ignored Pyright linting rules",
+    "body": "I noticed that some Pyright error codes were often ignored, and that most of those were opinionated lints that aren't related to type-checking.\r\n\r\nBy globally disabled these rules, we reduce a lot of the `# type: ignore` noise, without hurting type-safety.\r\n\r\nFWIW; I also tend to disable most of these rules, even in projects with a maximally strict typing configuration, such as [scipy-stubs](https://github.com/scipy/scipy-stubs) ([pyright config](https://github.com/scipy/scipy-stubs/blob/3f47cfb6af7e01f4c6b09fc785dd0e753146f647/pyproject.toml#L151-L154)).\r\n",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": []
+  },
+  {
+    "id": "GH-PR-7497-C1",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-06-04",
+    "title": "Comment on PR #7497",
+    "body": "The original idea behind this was we have a known set of these that already exist in the code, but we generally don't want to introduce new instances. Leaving them on by default lets us catch new issues being introduced that I don't think we otherwise have a validation mechanism.\r\n\r\nI'm +0 on this and #7496. If we want to clean up the code we can (I agree they're noisy), we're just making the type checking subtly less correct.",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7497"
+  },
+  {
+    "id": "GH-PR-7497-C2",
+    "type": "comment",
+    "status": "n/a",
+    "date": "2026-06-04",
+    "title": "Comment on PR #7497",
+    "body": "> If we want to clean up the code we can (I agree they're noisy), we're just making the type checking subtly less correct.\r\n\r\nWell, that's the thing with these rules; they are unrelated to type-safety; they just enforce particular conventions that doesn't really seem to be a good match for the code `requests` code style. \r\n\r\nThat said, I agree that lints can still be useful, even if they're ignored most of the time. So it's mostly a matter of taste I guess :shrug:. \r\n\r\nEither way, if it helps, I",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "parent": "GH-PR-7497"
+  },
+  {
+    "id": "GH-PR-7503",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-06-08",
+    "title": "Bump https://github.com/astral-sh/ruff-pre-commit from v0.15.14 to 0.15.15 in the pre-commit group",
+    "body": "Bumps the pre-commit group with 1 update: [https://github.com/astral-sh/ruff-pre-commit](https://github.com/astral-sh/ruff-pre-commit).\n\nUpdates `https://github.com/astral-sh/ruff-pre-commit` from v0.15.14 to 0.15.15\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/astral-sh/ruff-pre-commit/releases\">https://github.com/astral-sh/ruff-pre-commit's releases</a>.</em></p>\n<blockquote>\n<h2>v0.15.15</h2>\n<p>See: <a href=\"https://github.com/astral-sh/ruff/releases/tag/0.15.15\">https://github.com/astral-sh/ruff/releases/tag/0.15.15</a></p>\n</blockquote>\n</details>\n<details>\n<summary>Commits</summary>\n<ul>\n<li><a href=\"https://github.com/astral-sh/ruff-pre-commit/commit/0671d8ab202c4ac093b78433ae5baf74f3fc7246\"><code>0671d8a</code></a> Mirror: 0.15.15</li>\n<li>See full diff in <a href=\"https://github.com/astral-sh/ruff-pre-commit/compare/v0.15.14...v0.15.15\">compare view</a></li>\n</ul>\n</details>\n<br />\n\n\n[![Dependabot compatibility score](https://depe",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": [
+      "dependencies",
+      "pre_commit"
+    ]
+  },
+  {
+    "id": "GH-PR-7498",
+    "type": "pr",
+    "status": "merged",
+    "date": "2026-06-04",
+    "title": "Add type annotation for `Request.hooks`",
+    "body": "The typestats dashboard (https://jorenham.github.io/typestats/dashboard/report/#requests)  showed that this instance attribute wasn't typed yet. And I thought it would be nice if we could get the type coverage % of `requests` to 100%, because it's currently (`requests==2.34.2`) at 97.9% (so close!).",
+    "referenced_files": [],
+    "referenced_symbols": [],
+    "closes": null,
+    "labels": []
+  }
+]
