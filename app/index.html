@@ -43,6 +43,12 @@
     max-width: 760px; padding: 12px 16px; border-radius: 12px;
     line-height: 1.6; font-size: 14px; white-space: pre-wrap;
   }
+  .msg code {
+    background: rgba(91,140,255,0.15);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 13px;
+  }
   .user { align-self: flex-end; background: var(--accent); color: white; }
   .assistant {
     align-self: flex-start; background: var(--panel);
@@ -86,7 +92,7 @@
   <header>
     <div>
       <h1>Ticket Context Provider</h1>
-      <div class="sub">Investigates tickets against a real codebase + project history</div>
+      <div class="sub">Investigates tickets against a real codebase and project history</div>
     </div>
     <div class="header-right">
       <span id="modeBadge" class="mode-badge"></span>
@@ -129,12 +135,24 @@ HINT_MESSAGES.forEach(msg => {
 function addMsg(role, text) {
   const div = document.createElement('div');
   div.className = 'msg ' + role;
-  div.innerHTML = text
-    .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
-    .replace(/✅/g, '<span style="color:#4caf7d">✅</span>')
-    .replace(/⚠️/g, '<span style="color:#d99a3f">⚠️</span>')
-    .replace(/⏳/g, '<span style="color:#8b92a1">⏳</span>')
-    .replace(/\n/g, '<br>');
+
+  if (role === 'assistant') {
+    // Render markdown-like formatting
+    let html = text
+      .replace(/## (.*)/g, '<div style="font-size:15px;font-weight:600;margin-bottom:8px;color:var(--accent)">$1</div>')
+      .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
+      .replace(/`([^`]+)`/g, '<code style="background:rgba(91,140,255,0.15);padding:1px 5px;border-radius:3px;font-size:13px">$1</code>')
+      .replace(/✅/g, '<span style="color:#4caf7d">✅</span>')
+      .replace(/⚠️/g, '<span style="color:#d99a3f">⚠️</span>')
+      .replace(/⏳/g, '<span style="color:#8b92a1">⏳</span>')
+      .replace(/^→ (.*)$/gm, '<div style="color:var(--accent);font-family:monospace;font-size:13px;margin-left:12px">→ $1</div>')
+      .replace(/\*\*Look at:\*\*/g, '<div style="color:var(--muted);font-size:12px;margin-top:4px;font-weight:600">LOOK AT</div>')
+      .replace(/\n/g, '<br>');
+    div.innerHTML = html;
+  } else {
+    div.innerHTML = text.replace(/\n/g, '<br>');
+  }
+
   chat.appendChild(div);
   chat.scrollTop = chat.scrollHeight;
   return div;
@@ -153,7 +171,7 @@ async function loadMode() {
     const res = await fetch('/api/mode');
     const data = await res.json();
     if (data.mode === 'ado') {
-      modeBadge.textContent = 'ADO';
+      modeBadge.textContent = 'Azure DevOps';
       modeBadge.className = 'mode-badge mode-ado';
     } else {
       modeBadge.textContent = 'LOCAL';

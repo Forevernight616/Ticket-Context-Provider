@@ -142,6 +142,14 @@ def _extract_ticket_id(text: str) -> str | None:
     return None
 
 
+def answer_followup(state: AgentState) -> dict:
+    """Answer a follow-up question using the conversation history."""
+    response = model.invoke(
+        [SystemMessage(content=FOLLOW_UP_PROMPT)] + state["messages"]
+    )
+    return {"messages": [response]}
+
+
 def load_ticket(state: AgentState) -> dict:
     """ticket authorization + loading step"""
     text = state["messages"][-1].content
@@ -399,20 +407,50 @@ def route_evaluate(state: AgentState) -> str:
 
 # ---------- Compose final brief ----------
 def compose_brief(state: AgentState) -> dict:
-    lines = [f"**Context brief for {state['ticket_id']}**\n"]
-    for q in state["open_questions"]:
-        icon = {"resolved": "✅", "dead_end": "⚠️"}.get(q["status"], "⏳")
-        print(f"  {icon} {q['status']}: {q['question']}")
+    # Sort: resolved first, then dead_end, then unresolved
+    sorted_questions = sorted(
+        state["open_questions"],
+        key=lambda q: {"resolved": 0, "dead_end": 1, "unresolved": 2}.get(
+            q["status"], 3
+        ),
+    )
 
-        lines.append(f"{icon} **{q['question']}**")
+    lines = [f"## Context brief for {state['ticket_id']}\n"]
+
+    for q in sorted_questions:
+        icon = {"resolved": "✅", "dead_end": "⚠️"}.get(q["status"], "⏳")
+
+        # Headline
+        lines.append(f"{icon} **{q['question']}**\n")
+
+        # Action items — extract file:line references from evidence
+        import re
+
+        actions = []
         for e in q["evidence"]:
-            lines.append(f"   - {e}")
-        if q["status"] == "unresolved":
-            lines.append("   - (stopped: investigation step budget reached)")
-        lines.append("")
+            # Find patterns like "filename.py:FunctionName:123" or "filename.py line 123"
+            refs = re.findall(r"(\w+\.py)(?::[\w.]+)?:(\d+)", e)
+            if not refs:
+                refs = re.findall(r"(\w+\.py)\s+.*?line\s+(\d+)", e, re.I)
+            for filename, lineno in refs:
+                action = f"→ `{filename}` line {lineno}"
+                if action not in actions:
+                    actions.append(action)
+
+        if actions:
+            lines.append("**Look at:**")
+            for a in actions:
+                lines.append(f"  {a}")
+            lines.append("")
+
+        # Explanation — evidence as concise prose
+        for e in q["evidence"]:
+            if e and e not in ("RESOLVED", "CONTINUE", "DEAD_END"):
+                lines.append(f"{e}\n")
+
     brief = "\n".join(lines).strip()
 
-    # Authority check + save via data_sources
+    # Save
     user = ds.get_user(state["user_id"])
     ticket = ds.get_ticket(state["ticket_id"])
     if not user or not ticket:
@@ -462,6 +500,7 @@ def answer_status(state: AgentState) -> dict:
 def route_intent(state: AgentState) -> str:
     return {
         "INVESTIGATE": "load_ticket",
+        "FOLLOW_UP": "followup",
         "STATUS": "status",
         "CODE_QA": "code_qa",
     }.get(state["intent"], "other")
@@ -493,6 +532,7 @@ graph.add_node("evaluate_question", evaluate_question)
 graph.add_node("compose_brief", compose_brief)
 graph.add_node("code_qa", answer_codebase_question)
 graph.add_node("status", answer_status)
+graph.add_node("followup", answer_followup)
 graph.add_node("other", answer_other)
 
 graph.set_entry_point("classify_intent")
@@ -501,6 +541,7 @@ graph.add_conditional_edges(
     route_intent,
     {
         "load_ticket": "load_ticket",
+        "followup": "followup",
         "status": "status",
         "code_qa": "code_qa",
         "other": "other",
@@ -528,6 +569,8 @@ graph.add_conditional_edges(
     route_evaluate,
     {"pick": "pick_question", "retry": "ask_for_question", "compose": "compose_brief"},
 )
+
+graph.add_edge("followup", END)
 graph.add_edge("compose_brief", END)
 graph.add_edge("code_qa", END)
 graph.add_edge("status", END)
