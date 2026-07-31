@@ -91,8 +91,8 @@ Example good summaries:
 """
 
 INVESTIGATE_PROMPT = """You are investigating ONE specific open question
-about a ticket. You MUST call exactly one tool (search_code or
-search_project_history) right now.
+about a ticket. You MUST call exactly one tool (search_code, search_project_history,
+or expand_symbol) right now.
 
 Rules:
 - Call a tool immediately. Do NOT respond with text describing what you
@@ -103,6 +103,11 @@ Rules:
 - If you already found relevant code, use those specific names
 to search project history. The function names you discovered
 during code search are your best history search terms.
+- For root_cause questions: after search_code locates the relevant
+  function, call expand_symbol on it to trace the call chain BEFORE
+  concluding. A root cause is a path (what reaches the buggy function),
+  not a single function. You have not found the root cause until you
+  know who calls it.
 
 Report ONLY what the retrieved code or history explicitly shows. If a
 function exists but you cannot see its return value or full logic in

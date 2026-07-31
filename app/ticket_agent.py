@@ -51,7 +51,19 @@ def search_code(query: str, n_results: int = 4) -> str:
         return "No relevant code found for that query."
     out = []
     for r in results:
-        out.append(f"--- {r['id']} ---\n{r['text']}")
+        header = f"{r['file']} :: {r['symbol']}"
+        meta = r.get("kind", "")
+        if r.get("start_line"):
+            meta += f", lines {r['start_line']}-{r['end_line']}"
+        rel = []
+        if r.get("bases"):
+            rel.append(f"inherits: {', '.join(r['bases'])}")
+        if r.get("parent_class"):
+            rel.append(f"member of: {r['parent_class']}")
+        if r.get("references"):
+            rel.append(f"calls/uses: {', '.join(r['references'][:15])}")
+        rel_line = ("\n" + " | ".join(rel)) if rel else ""
+        out.append(f"--- {header} ({meta}) ---{rel_line}\n{r['text']}")
     return "\n\n".join(out)
 
 
@@ -85,7 +97,58 @@ def search_project_history(query: str, n_results: int = 4) -> str:
     return "\n\n".join(out)
 
 
-TOOLS = [search_code, search_project_history]
+@tool
+def expand_symbol(name: str, file: str = "") -> str:
+    """Trace the call graph around a function/method/class you have ALREADY
+    found. Given a symbol name, returns what it CALLS (callees) and what
+    CALLS it (callers), as compact file:symbol:line pointers — not full code.
+
+    Use this to follow a root cause through a chain,if the name is ambiguous you will get a
+    candidate list to choose from.
+
+    To read the actual body of a caller/callee, use search_code on its name.
+    Do NOT use this to find code you have not located yet — use search_code
+    first.
+    """
+    res = ds.expand_symbol(name, file=file or None)
+
+    if res["status"] == "not_found":
+        return (
+            f"No symbol '{name}' found in the indexed code. "
+            f"Use search_code to locate it first."
+        )
+    if res["status"] == "ambiguous":
+        lines = [
+            f"'{name}' is ambiguous — {len(res['candidates'])} matches. "
+            f"Re-call with a qualified name or file:"
+        ]
+        for c in res["candidates"]:
+            lines.append(
+                f"  - {c['symbol']}  ({c['file']}, {c['kind']}, "
+                f"lines {c['start_line']}-{c['end_line']})"
+            )
+        return "\n".join(lines)
+
+    def fmt(items):
+        if not items:
+            return "  (none in indexed code)"
+        return "\n".join(
+            f"  - {c['symbol']}  ({c['file']}:{c['start_line']}, {c['kind']})"
+            for c in items
+        )
+
+    header = (
+        f"{res['symbol']} ({res['file']}:{res['start_line']}-"
+        f"{res['end_line']}, {res['kind']})"
+    )
+    return (
+        f"{header}\n"
+        f"CALLED BY (callers):\n{fmt(res['callers'])}\n"
+        f"CALLS (callees):\n{fmt(res['callees'])}"
+    )
+
+
+TOOLS = [search_code, search_project_history, expand_symbol]
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 model_with_tools = model.bind_tools(TOOLS)
 
@@ -288,6 +351,7 @@ def route_pick(state: AgentState) -> str:
 
 def ask_for_question(state: AgentState) -> dict:
     response = model_with_tools.invoke(state["scratch"])
+    print(f"\033[36m[tokens] {response.usage_metadata}\033[0m")
     return {
         "scratch": state["scratch"] + [response],
         "total_steps": state["total_steps"] + 1,
@@ -303,7 +367,8 @@ def run_tools(state: AgentState) -> dict:
     last = state["scratch"][-1]
     tool_msgs = []
     for call in last.tool_calls:
-        print(f"[tool] {call['name']}('{call['args'].get('query', '')}')")
+        arg_str = ", ".join(f"{k}={v!r}" for k, v in call["args"].items())
+        print(f"[tool] {call['name']}({arg_str})")
         fn = TOOLS_BY_NAME[call["name"]]
         try:
             result = fn.invoke(call["args"])
@@ -311,7 +376,6 @@ def run_tools(state: AgentState) -> dict:
             result = f"[ERROR] {type(e).__name__}: {e}"
 
         print(f"[tool] → {len(str(result))} chars returned")
-
         tool_msgs.append(ToolMessage(content=str(result), tool_call_id=call["id"]))
     return {"scratch": state["scratch"] + tool_msgs}
 
@@ -320,6 +384,7 @@ def evaluate_question(state: AgentState) -> dict:
     q = dict(state["open_questions"][state["q_idx"]])
     q["attempts"] += 1
     response = model.invoke(state["scratch"] + [HumanMessage(content=EVALUATE_PROMPT)])
+    print(f"\033[36m[tokens] {response.usage_metadata}\033[0m")
     lines = response.content.strip().splitlines()
     verdict = lines[0].strip().upper() if lines else "CONTINUE"
     summary = lines[1].strip() if len(lines) > 1 else ""
