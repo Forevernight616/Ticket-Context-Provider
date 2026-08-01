@@ -16,11 +16,13 @@ from __future__ import annotations
 import json
 from abc import ABC, abstractmethod
 from pathlib import Path
-
+import os
 import chromadb
+import re
 from chromadb.utils import embedding_functions
 
-from config import DATA_DIR
+from config import DATA_DIR, USE_ADO, ADO_ORG, ADO_PROJECT, ADO_PAT
+from ado_source import ADOClient
 
 
 # ---------- Interface ----------
@@ -206,12 +208,69 @@ class JsonDataSource(DataSource):
 
 
 # ---------- Factory ----------
-_instance: DataSource | None = None
-
-
 def get_data_source() -> DataSource:
-    """Return the singleton DataSource instance, creating it on first call."""
-    global _instance
-    if _instance is None:
-        _instance = JsonDataSource(DATA_DIR)
-    return _instance
+    """Build the data source based on config.
+
+    USE_ADO=false (default):
+        Everything comes from local JSON + Chroma.
+
+    USE_ADO=true:
+        Tickets come from Azure DevOps.
+        Code search and history search still come from local Chroma.
+    """
+
+    local = JsonDataSource(DATA_DIR)
+
+    if not USE_ADO:
+        return local
+
+    # ADO mode: wrap the local source so get_ticket() hits ADO
+    # but everything else stays local
+
+    ado = ADOClient(ADO_ORG, ADO_PROJECT, ADO_PAT)
+    return ADODataSource(local, ado)
+
+
+class ADODataSource(DataSource):
+    """Thin wrapper: tickets from ADO, everything else from local."""
+
+    def __init__(self, local: JsonDataSource, ado):
+        self._local = local
+        self._ado = ado
+
+    def get_ticket(self, ticket_id: str) -> dict | None:
+        # Try ADO first, fall back to local (so golden set tickets still work
+        m = re.search(r"\d+", str(ticket_id or ""))
+        if m:
+            result = self._ado.get_work_item(m.group(0))
+            if result:
+                # Map ADO display name to local user ID
+                result["assigned_to"] = self._match_user(result["assigned_to"])
+                return result
+        return self._local.get_ticket(ticket_id)
+
+    def _match_user(self, ado_display_name: str) -> str:
+        """Match an ADO display name to a users.json ID."""
+        for user in self._local.list_users():
+            if ado_display_name and user["name"].lower() in ado_display_name.lower():
+                return user["id"]
+        return "U001"
+
+    # Everything else goes straight to local
+    def get_user(self, user_id):
+        return self._local.get_user(user_id)
+
+    def list_users(self):
+        return self._local.list_users()
+
+    def search_code(self, query, n_results=4):
+        return self._local.search_code(query, n_results)
+
+    def search_knowledge(self, query, n_results=4):
+        return self._local.search_knowledge(query, n_results)
+
+    def get_investigation(self, tid):
+        return self._local.get_investigation(tid)
+
+    def save_investigation(self, tid, uid, b):
+        return self._local.save_investigation(tid, uid, b)

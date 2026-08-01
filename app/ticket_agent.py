@@ -35,6 +35,7 @@ assert os.environ.get("ANTHROPIC_API_KEY"), "Set ANTHROPIC_API_KEY in your shell
 
 ds = get_data_source()
 
+
 # ---------- Tools ----------
 @tool
 def search_code(query: str, n_results: int = 4) -> str:
@@ -120,20 +121,40 @@ def classify_intent(state: AgentState) -> dict:
     intent = next(
         (x for x in ["INVESTIGATE", "STATUS", "CODE_QA"] if x in label), "OTHER"
     )
+    print(f"[classify] → {intent}")
     return {"intent": intent}
 
 
 def _extract_ticket_id(text: str) -> str | None:
-    m = re.search(r"TICKET-\d+", text.upper())
-    if m:
-        return m.group(0)
+    """Find a ticket ID in a user message.
+    Accepts: TICKET-42, ticket 42, work item 42, #42, or just a number.
+    """
+    up = text.upper()
+    patterns = [
+        r"TICKET[-\s#]*(\d+)",
+        r"WORK\s*ITEM[-\s#]*(\d+)",
+        r"#(\d+)",
+    ]
+    for p in patterns:
+        m = re.search(p, up)
+        if m:
+            return f"TICKET-{m.group(1)}"
     return None
+
+
+def answer_followup(state: AgentState) -> dict:
+    """Answer a follow-up question using the conversation history."""
+    response = model.invoke(
+        [SystemMessage(content=FOLLOW_UP_PROMPT)] + state["messages"]
+    )
+    return {"messages": [response]}
 
 
 def load_ticket(state: AgentState) -> dict:
     """ticket authorization + loading step"""
     text = state["messages"][-1].content
     ticket_id = _extract_ticket_id(text)
+    print(f"[load] Ticket ID: {ticket_id}")
     ticket = ds.get_ticket(ticket_id) if ticket_id else None
     if not ticket:
         return {
@@ -164,6 +185,9 @@ def load_ticket(state: AgentState) -> dict:
             ],
             "auth_error": "forbidden",
         }
+
+    print(f"[load] → {ticket['title']}")
+
     return {
         "ticket_id": ticket["id"],
         "ticket_text": f"{ticket['title']}\n\n{ticket['body']}",
@@ -179,6 +203,7 @@ def route_after_load(state: AgentState) -> str:
 
 
 def decompose_ticket(state: AgentState) -> dict:
+    print(f"[decompose] Breaking ticket into questions...")
     response = model.invoke(
         [
             HumanMessage(
@@ -208,6 +233,10 @@ def decompose_ticket(state: AgentState) -> dict:
         }
         for q in raw_questions
     ]
+    # Debug
+    for i, q in enumerate(questions):
+        print(f"[decompose] Q{i+1} ({q['type']}): {q['question']}")
+
     return {
         "open_questions": questions,
         "q_idx": 0,
@@ -231,6 +260,13 @@ def pick_question(state: AgentState) -> dict:
     ):
         return {}
     q = state["open_questions"][state["q_idx"]]
+    # Debug
+    print(
+        f"\n[investigate] Q{state['q_idx']+1}/{len(state['open_questions'])} "
+        f"(step {state['total_steps']+1}/{MAX_TOTAL_STEPS})"
+    )
+    print(f"[investigate] {q['question']}")
+
     system = SystemMessage(content=(INVESTIGATE_PROMPT))
     human = HumanMessage(
         content=(
@@ -267,11 +303,15 @@ def run_tools(state: AgentState) -> dict:
     last = state["scratch"][-1]
     tool_msgs = []
     for call in last.tool_calls:
+        print(f"[tool] {call['name']}('{call['args'].get('query', '')}')")
         fn = TOOLS_BY_NAME[call["name"]]
         try:
             result = fn.invoke(call["args"])
         except Exception as e:
             result = f"[ERROR] {type(e).__name__}: {e}"
+
+        print(f"[tool] → {len(str(result))} chars returned")
+
         tool_msgs.append(ToolMessage(content=str(result), tool_call_id=call["id"]))
     return {"scratch": state["scratch"] + tool_msgs}
 
@@ -279,20 +319,11 @@ def run_tools(state: AgentState) -> dict:
 def evaluate_question(state: AgentState) -> dict:
     q = dict(state["open_questions"][state["q_idx"]])
     q["attempts"] += 1
-    response = model.invoke(
-        state["scratch"] + [HumanMessage(content=EVALUATE_PROMPT)]
-    )
+    response = model.invoke(state["scratch"] + [HumanMessage(content=EVALUATE_PROMPT)])
     lines = response.content.strip().splitlines()
     verdict = lines[0].strip().upper() if lines else "CONTINUE"
     summary = lines[1].strip() if len(lines) > 1 else ""
 
-    # -----------------------------------------------------------
-    # If the model gave a summary, use it. If not, extract what
-    # the tool actually returned — because the tool results are
-    # real evidence regardless of what verdict the model gave.
-    # The only difference is framing: RESOLVED evidence proves
-    # the answer; DEAD_END evidence shows what was searched.
-    # -----------------------------------------------------------
     if not summary:
         # First, try to get the tool result (what was actually found)
         tool_evidence = ""
@@ -314,9 +345,15 @@ def evaluate_question(state: AgentState) -> dict:
         if "RESOLVED" in verdict:
             summary = tool_evidence or "RESOLVED (no details provided)"
         elif "DEAD_END" in verdict:
-            if tool_evidence and "No relevant" not in tool_evidence and "No related" not in tool_evidence:
+            if (
+                tool_evidence
+                and "No relevant" not in tool_evidence
+                and "No related" not in tool_evidence
+            ):
                 # Tool returned something but it wasn't relevant
-                summary = f"{search_description} — results not relevant to this question."
+                summary = (
+                    f"{search_description} — results not relevant to this question."
+                )
             else:
                 summary = f"{search_description} — no relevant results."
         else:
@@ -329,8 +366,7 @@ def evaluate_question(state: AgentState) -> dict:
     # Verdict logic
     # -----------------------------------------------------------
     exhausted = (
-        q["attempts"] >= MAX_ATTEMPTS_PER_Q
-        or state["total_steps"] >= MAX_TOTAL_STEPS
+        q["attempts"] >= MAX_ATTEMPTS_PER_Q or state["total_steps"] >= MAX_TOTAL_STEPS
     )
     if "RESOLVED" in verdict:
         q["status"] = "resolved"
@@ -345,6 +381,9 @@ def evaluate_question(state: AgentState) -> dict:
     questions = list(state["open_questions"])
     questions[state["q_idx"]] = q
     advance = q["status"] in ("resolved", "dead_end")
+
+    print(f"[evaluate] → {verdict} | {summary if summary else '(no summary)'}")
+
     return {
         "open_questions": questions,
         "q_idx": state["q_idx"] + 1 if advance else state["q_idx"],
@@ -368,18 +407,50 @@ def route_evaluate(state: AgentState) -> str:
 
 # ---------- Compose final brief ----------
 def compose_brief(state: AgentState) -> dict:
-    lines = [f"**Context brief for {state['ticket_id']}**\n"]
-    for q in state["open_questions"]:
+    # Sort: resolved first, then dead_end, then unresolved
+    sorted_questions = sorted(
+        state["open_questions"],
+        key=lambda q: {"resolved": 0, "dead_end": 1, "unresolved": 2}.get(
+            q["status"], 3
+        ),
+    )
+
+    lines = [f"## Context brief for {state['ticket_id']}\n"]
+
+    for q in sorted_questions:
         icon = {"resolved": "✅", "dead_end": "⚠️"}.get(q["status"], "⏳")
-        lines.append(f"{icon} **{q['question']}**")
+
+        # Headline
+        lines.append(f"{icon} **{q['question']}**\n")
+
+        # Action items — extract file:line references from evidence
+        import re
+
+        actions = []
         for e in q["evidence"]:
-            lines.append(f"   - {e}")
-        if q["status"] == "unresolved":
-            lines.append("   - (stopped: investigation step budget reached)")
-        lines.append("")
+            # Find patterns like "filename.py:FunctionName:123" or "filename.py line 123"
+            refs = re.findall(r"(\w+\.py)(?::[\w.]+)?:(\d+)", e)
+            if not refs:
+                refs = re.findall(r"(\w+\.py)\s+.*?line\s+(\d+)", e, re.I)
+            for filename, lineno in refs:
+                action = f"→ `{filename}` line {lineno}"
+                if action not in actions:
+                    actions.append(action)
+
+        if actions:
+            lines.append("**Look at:**")
+            for a in actions:
+                lines.append(f"  {a}")
+            lines.append("")
+
+        # Explanation — evidence as concise prose
+        for e in q["evidence"]:
+            if e and e not in ("RESOLVED", "CONTINUE", "DEAD_END"):
+                lines.append(f"{e}\n")
+
     brief = "\n".join(lines).strip()
 
-    # Authority check + save via data_sources
+    # Save
     user = ds.get_user(state["user_id"])
     ticket = ds.get_ticket(state["ticket_id"])
     if not user or not ticket:
@@ -429,6 +500,7 @@ def answer_status(state: AgentState) -> dict:
 def route_intent(state: AgentState) -> str:
     return {
         "INVESTIGATE": "load_ticket",
+        "FOLLOW_UP": "followup",
         "STATUS": "status",
         "CODE_QA": "code_qa",
     }.get(state["intent"], "other")
@@ -460,6 +532,7 @@ graph.add_node("evaluate_question", evaluate_question)
 graph.add_node("compose_brief", compose_brief)
 graph.add_node("code_qa", answer_codebase_question)
 graph.add_node("status", answer_status)
+graph.add_node("followup", answer_followup)
 graph.add_node("other", answer_other)
 
 graph.set_entry_point("classify_intent")
@@ -468,6 +541,7 @@ graph.add_conditional_edges(
     route_intent,
     {
         "load_ticket": "load_ticket",
+        "followup": "followup",
         "status": "status",
         "code_qa": "code_qa",
         "other": "other",
@@ -495,6 +569,8 @@ graph.add_conditional_edges(
     route_evaluate,
     {"pick": "pick_question", "retry": "ask_for_question", "compose": "compose_brief"},
 )
+
+graph.add_edge("followup", END)
 graph.add_edge("compose_brief", END)
 graph.add_edge("code_qa", END)
 graph.add_edge("status", END)

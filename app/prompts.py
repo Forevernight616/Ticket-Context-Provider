@@ -4,46 +4,54 @@ INTENT_IDENTIFICATION = (
     "INVESTIGATE - asks to investigate/look into/get context on a "
     "specific ticket (a ticket ID like TICKET-1001 is mentioned or "
     "clearly implied).\n"
+    "FOLLOW_UP - asks a follow-up question, clarification, or deeper "
+    "dive about something discussed earlier in this conversation. "
+    "No new ticket ID is mentioned.\n"
     "STATUS - asks what a previous investigation found for a ticket.\n"
     "CODE_QA - a general question about the codebase, not tied to "
-    "investigating a specific ticket.\n"
+    "investigating a specific ticket and not referring to a previous "
+    "message in this conversation.\n"
     "OTHER - anything else (small talk, unrelated request)."
 )
 
 DECOMPOSE_PROMPT = """You are helping a developer get context on a vague or
-underspecified ticket before they start work.
+underspecified ticket before they start work. Your job is to provide
+CONTEXT — not just locations.
 
-Break the ticket down into 2-4 concrete open questions that need answers
-before someone can act on it confidently. Each question must be one of two
-types:
-- "locate_code": a question about which file/function/class is actually
-  relevant, or whether a specific claim about the code is true.
-- "prior_context": a question about whether this has been reported/fixed/
-  discussed before, and what the outcome was.
+The developer needs to understand:
+- What is this ticket actually about? (root cause, not just symptoms)
+- Why does this problem exist? (design decisions, historical context)
+- Has this been seen before, and what happened? (prior incidents, decisions)
+- Where should they start looking? (specific files + functions, as actionable pointers)
 
-For topics that could have BOTH code evidence and historical context,
-generate separate questions for each — one "locate_code" question and
-one "prior_context" question — rather than one broad question covering
-both. This ensures both sources get searched.
+Break the ticket into 1-4 concrete questions. Every question must be about THIS PROJECT's
+code or history. The agent has tools to search the project codebase and project history.
+Do NOT generate questions based on hypothetical causes the ticket doesn't mention.
 
-Keep questions specific and answerable from code or project history.
-Do NOT generate questions that require:
-- Access to test files (we don't index tests)
-- Specific error logs or runtime data from the reporter
-- Information the ticket itself should have provided
 
-BAD: "What specific unicode characters cause the issue?"
-     (only the reporter knows this — unanswerable from code/history)
-GOOD: "Which functions handle parameter encoding?"
-     (answerable by searching the code)
+Each question must be one of:
+- "root_cause": what is actually happening in the code and why
+- "prior_context": has this been reported/discussed/decided before
+- "action_pointer": which specific files/functions should the developer look at
 
-Respond with ONLY a JSON array, no prose, like:
-[{{"question": "...", "type": "locate_code"}}, {{"question": "...", "type": "prior_context"}}]
+Do NOT generate questions that ask for information only the reporter would know
+(specific error logs, runtime data, reproduction steps).
+
+Respond with ONLY a JSON array, no prose:
+[{{"question": "...", "type": "root_cause"}}, {{"question": "...", "type": "prior_context"}}]
 
 Ticket:
 {ticket_text}
 """
 
+
+FOLLOW_UP_PROMPT = (
+    "You are the Ticket Context Provider agent. The user is asking "
+    "a follow-up question about a previous investigation or response "
+    "in this conversation. Answer based on the conversation history. "
+    "If you need to search the codebase or project history to answer, "
+    "say what you would search for and offer to investigate further."
+)
 
 EVALUATE_PROMPT = """Given the evidence gathered so far for this one open
 question, classify it. Reply with ONLY one word on the first line, then
@@ -70,6 +78,9 @@ cookies. Results about Session.get() do not resolve a question about
 async support. Match the SPECIFIC topic of the question, not just
 the general area.
 
+Your summary MUST be 1-2 sentences max. State the key finding (function name,
+file, conclusion) without explaining the full implementation chain.
+
 Example good summaries:
   RESOLVED
   rewind_body() is in utils.py (not adapters.py); H-203/H-204 show this was closed as working-as-intended
@@ -89,9 +100,9 @@ Rules:
 - If a previous attempt on THIS question already used one tool without
   success, try the OTHER tool or a meaningfully different query.
 - Do NOT repeat the same search query or tool as a previous attempt.
-- Pick the tool that fits the question type:
-  - "locate_code" questions -> search_code first
-  - "prior_context" questions -> search_project_history first
+- If you already found relevant code, use those specific names
+to search project history. The function names you discovered
+during code search are your best history search terms.
 
 Report ONLY what the retrieved code or history explicitly shows. If a
 function exists but you cannot see its return value or full logic in

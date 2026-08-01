@@ -1,8 +1,10 @@
 """Ticket Context Provider — FastAPI backend.
 
-Wires the LangGraph agent in ticket_agent.py into the shell's chat UI.
-Each browser session keeps its own message history so the agent's
-conversation-level classify_intent step has context across turns.
+Run:
+    cd app
+    uvicorn main:app --reload
+
+Then open http://127.0.0.1:8000
 """
 
 from pathlib import Path
@@ -11,29 +13,27 @@ from fastapi import FastAPI, Header
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import config
-from .ticket_agent import ask, USERS
+from data_sources import get_data_source
+from ticket_agent import ask
 
 app = FastAPI(title="Ticket Context Provider")
 
-# session_id -> list of langchain messages, so multi-turn context (e.g. a
-# clarification exchange) works without re-sending everything from the client.
+ds = get_data_source()
+
 _SESSIONS: dict[str, list] = {}
-# _SESSIONS: dict[str, list[tuple(str, str)]] = {}
 
 
 @app.get("/api/users")
 def users():
-    return list(USERS.values())
+    return ds.list_users()
 
 
 class ChatRequest(BaseModel):
     message: str
 
 
-# TODO: update for more secure session management and/or per-user history persistence.
 @app.post("/api/chat")
-def chat(req: ChatRequest, x_user_id: str = Header(default="Unknown", alias="X-User-Id")):
+def chat(req: ChatRequest, x_user_id: str = Header(default="U001", alias="X-User-Id")):
     history = _SESSIONS.get(x_user_id, [])
     reply, full_messages = ask(req.message, user_id=x_user_id, history=history)
     _SESSIONS[x_user_id] = full_messages
@@ -41,9 +41,16 @@ def chat(req: ChatRequest, x_user_id: str = Header(default="Unknown", alias="X-U
 
 
 @app.post("/api/reset")
-def reset(x_user_id: str = Header(default="Unknown", alias="X-User-Id")):
+def reset(x_user_id: str = Header(default="U001", alias="X-User-Id")):
     _SESSIONS.pop(x_user_id, None)
     return {"ok": True}
+
+
+@app.get("/api/mode")
+def mode():
+    from config import USE_ADO
+
+    return {"mode": "ado" if USE_ADO else "json"}
 
 
 @app.get("/")
