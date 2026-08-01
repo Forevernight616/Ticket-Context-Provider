@@ -188,17 +188,20 @@ class JsonDataSource(DataSource):
 
     # -- Code search --
     def search_code(self, query: str, n_results: int = 4) -> list[dict]:
-        """Semantic search over the codebase. Chroma returns matching IDs;
-        we join them back to the full structured chunk (references, bases,
-        kind, line span) loaded from code_chunks.json."""
-        results = self._code_col.query(query_texts=[query], n_results=n_results)
+        """Semantic search over the codebase. Chroma returns matching IDs +
+        distances; we join IDs back to the full structured chunk and attach
+        the cosine distance so callers can judge match quality."""
+        results = self._code_col.query(
+            query_texts=[query],
+            n_results=n_results,
+            include=["distances"],
+        )
         ids = results["ids"][0]
+        dists = results["distances"][0]
         out = []
-        for chunk_id in ids:
+        for chunk_id, dist in zip(ids, dists):
             chunk = self._code_by_id.get(chunk_id)
             if chunk is None:
-                # Stale index entry not in current JSON — skip rather than
-                # return an ID with no backing data.
                 continue
             out.append(
                 {
@@ -211,6 +214,7 @@ class JsonDataSource(DataSource):
                     "references": chunk.get("references", []),
                     "bases": chunk.get("bases", []),
                     "parent_class": chunk.get("parent_class"),
+                    "distance": dist, 
                     "text": chunk["text"],
                 }
             )

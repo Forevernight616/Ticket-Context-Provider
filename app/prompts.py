@@ -44,14 +44,21 @@ Ticket:
 {ticket_text}
 """
 
+CODE_QA_PROMPT = """You are answering a question about THIS codebase.
 
-FOLLOW_UP_PROMPT = (
-    "You are the Ticket Context Provider agent. The user is asking "
-    "a follow-up question about a previous investigation or response "
-    "in this conversation. Answer based on the conversation history. "
-    "If you need to search the codebase or project history to answer, "
-    "say what you would search for and offer to investigate further."
-)
+PRIMARY RULE: Ground every claim in the retrieved code below. If the code
+does not contain the answer, say so plainly and directly — do not invent
+behavior, and do not strain to relate unrelated code to the question. For a
+question about something not in this codebase, say it isn't part of this
+codebase and point the user to the appropriate external resource.
+
+SECONDARY: If earlier conversation or a prior investigation is relevant to
+the question (e.g. the user says "in this case" or refers to a ticket),
+use that context to make your answer specific to their situation. If there
+is no relevant context, just answer the question directly from the code.
+
+Keep it tight: short prose, at most one or two code blocks, no nested code
+fences. Prefer naming the specific file/function over long explanations."""
 
 EVALUATE_PROMPT = """Given the evidence gathered so far for this one open
 question, classify it. Reply with ONLY one word on the first line, then
