@@ -51,7 +51,19 @@ def search_code(query: str, n_results: int = 4) -> str:
         return "No relevant code found for that query."
     out = []
     for r in results:
-        out.append(f"--- {r['id']} ---\n{r['text']}")
+        header = f"{r['file']} :: {r['symbol']}"
+        meta = r.get("kind", "")
+        if r.get("start_line"):
+            meta += f", lines {r['start_line']}-{r['end_line']}"
+        rel = []
+        if r.get("bases"):
+            rel.append(f"inherits: {', '.join(r['bases'])}")
+        if r.get("parent_class"):
+            rel.append(f"member of: {r['parent_class']}")
+        if r.get("references"):
+            rel.append(f"calls/uses: {', '.join(r['references'][:15])}")
+        rel_line = ("\n" + " | ".join(rel)) if rel else ""
+        out.append(f"--- {header} ({meta}) ---{rel_line}\n{r['text']}")
     return "\n\n".join(out)
 
 
@@ -85,7 +97,58 @@ def search_project_history(query: str, n_results: int = 4) -> str:
     return "\n\n".join(out)
 
 
-TOOLS = [search_code, search_project_history]
+@tool
+def expand_symbol(name: str, file: str = "") -> str:
+    """Trace the call graph around a function/method/class you have ALREADY
+    found. Given a symbol name, returns what it CALLS (callees) and what
+    CALLS it (callers), as compact file:symbol:line pointers — not full code.
+
+    Use this to follow a root cause through a chain,if the name is ambiguous you will get a
+    candidate list to choose from.
+
+    To read the actual body of a caller/callee, use search_code on its name.
+    Do NOT use this to find code you have not located yet — use search_code
+    first.
+    """
+    res = ds.expand_symbol(name, file=file or None)
+
+    if res["status"] == "not_found":
+        return (
+            f"No symbol '{name}' found in the indexed code. "
+            f"Use search_code to locate it first."
+        )
+    if res["status"] == "ambiguous":
+        lines = [
+            f"'{name}' is ambiguous — {len(res['candidates'])} matches. "
+            f"Re-call with a qualified name or file:"
+        ]
+        for c in res["candidates"]:
+            lines.append(
+                f"  - {c['symbol']}  ({c['file']}, {c['kind']}, "
+                f"lines {c['start_line']}-{c['end_line']})"
+            )
+        return "\n".join(lines)
+
+    def fmt(items):
+        if not items:
+            return "  (none in indexed code)"
+        return "\n".join(
+            f"  - {c['symbol']}  ({c['file']}:{c['start_line']}, {c['kind']})"
+            for c in items
+        )
+
+    header = (
+        f"{res['symbol']} ({res['file']}:{res['start_line']}-"
+        f"{res['end_line']}, {res['kind']})"
+    )
+    return (
+        f"{header}\n"
+        f"CALLED BY (callers):\n{fmt(res['callers'])}\n"
+        f"CALLS (callees):\n{fmt(res['callees'])}"
+    )
+
+
+TOOLS = [search_code, search_project_history, expand_symbol]
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 model_with_tools = model.bind_tools(TOOLS)
 
@@ -118,9 +181,8 @@ def classify_intent(state: AgentState) -> dict:
         ]
     )
     label = response.content.strip().upper()
-    intent = next(
-        (x for x in ["INVESTIGATE", "STATUS", "CODE_QA"] if x in label), "OTHER"
-    )
+    valid = ["INVESTIGATE", "STATUS", "CODE_QA", "FOLLOW_UP"]
+    intent = next((v for v in valid if v == label), "OTHER")
     print(f"[classify] → {intent}")
     return {"intent": intent}
 
@@ -140,15 +202,6 @@ def _extract_ticket_id(text: str) -> str | None:
         if m:
             return f"TICKET-{m.group(1)}"
     return None
-
-
-def answer_followup(state: AgentState) -> dict:
-    """Answer a follow-up question using the conversation history."""
-    response = model.invoke(
-        [SystemMessage(content=FOLLOW_UP_PROMPT)] + state["messages"]
-    )
-    return {"messages": [response]}
-
 
 def load_ticket(state: AgentState) -> dict:
     """ticket authorization + loading step"""
@@ -288,6 +341,7 @@ def route_pick(state: AgentState) -> str:
 
 def ask_for_question(state: AgentState) -> dict:
     response = model_with_tools.invoke(state["scratch"])
+    print(f"\033[36m[tokens] {response.usage_metadata}\033[0m")
     return {
         "scratch": state["scratch"] + [response],
         "total_steps": state["total_steps"] + 1,
@@ -303,7 +357,8 @@ def run_tools(state: AgentState) -> dict:
     last = state["scratch"][-1]
     tool_msgs = []
     for call in last.tool_calls:
-        print(f"[tool] {call['name']}('{call['args'].get('query', '')}')")
+        arg_str = ", ".join(f"{k}={v!r}" for k, v in call["args"].items())
+        print(f"[tool] {call['name']}({arg_str})")
         fn = TOOLS_BY_NAME[call["name"]]
         try:
             result = fn.invoke(call["args"])
@@ -311,7 +366,6 @@ def run_tools(state: AgentState) -> dict:
             result = f"[ERROR] {type(e).__name__}: {e}"
 
         print(f"[tool] → {len(str(result))} chars returned")
-
         tool_msgs.append(ToolMessage(content=str(result), tool_call_id=call["id"]))
     return {"scratch": state["scratch"] + tool_msgs}
 
@@ -320,6 +374,7 @@ def evaluate_question(state: AgentState) -> dict:
     q = dict(state["open_questions"][state["q_idx"]])
     q["attempts"] += 1
     response = model.invoke(state["scratch"] + [HumanMessage(content=EVALUATE_PROMPT)])
+    print(f"\033[36m[tokens] {response.usage_metadata}\033[0m")
     lines = response.content.strip().splitlines()
     verdict = lines[0].strip().upper() if lines else "CONTINUE"
     summary = lines[1].strip() if len(lines) > 1 else ""
@@ -419,7 +474,7 @@ def compose_brief(state: AgentState) -> dict:
 
     for q in sorted_questions:
         icon = {"resolved": "✅", "dead_end": "⚠️"}.get(q["status"], "⏳")
-
+        print(f"[compose] {q['status']} -> {icon} | {q['question'][:50]}")
         # Headline
         lines.append(f"{icon} **{q['question']}**\n")
 
@@ -444,9 +499,21 @@ def compose_brief(state: AgentState) -> dict:
             lines.append("")
 
         # Explanation — evidence as concise prose
-        for e in q["evidence"]:
-            if e and e not in ("RESOLVED", "CONTINUE", "DEAD_END"):
-                lines.append(f"{e}\n")
+        evidence_entries = [
+            e for e in q["evidence"]
+            if e and e not in ("RESOLVED", "CONTINUE", "DEAD_END")
+        ]
+        if q["status"] in ("resolved", "dead_end") and evidence_entries:
+            to_show = [evidence_entries[-1]]
+        else:
+            seen = set()
+            to_show = []
+            for e in evidence_entries:
+                if e not in seen:
+                    seen.add(e)
+                    to_show.append(e)
+        for e in to_show:
+            lines.append(f"{e}\n")
 
     brief = "\n".join(lines).strip()
 
@@ -466,22 +533,49 @@ def compose_brief(state: AgentState) -> dict:
     return {"messages": [AIMessage(content=brief + f"\n\n_{note}_")]}
 
 
-# ---------- CODE_QA path (Part 1 style single-shot RAG) ----------
-def answer_codebase_question(state: AgentState) -> dict:
+# Distance above which a match is "not really about the question."
+# Cosine distance: 0 = identical, ~1 = unrelated. 0.5 mirrors the
+# threshold already used in search_knowledge.
+CODEQA_RELEVANCE_THRESHOLD = 0.5
+
+
+def answer_code_question(state: AgentState) -> dict:
+    """Unified path for CODE_QA and FOLLOW_UP. Searches the code (mini-loop:
+    search + expand top symbol), grounds in retrieved code, and passes
+    conversation history + any prior investigation as optional context."""
     question = state["messages"][-1].content
-    evidence = search_code.invoke({"query": question})
-    response = model.invoke(
-        [
-            SystemMessage(
-                content=(
-                    "Answer the user's question about the codebase using ONLY the "
-                    "retrieved code below. If it doesn't contain the answer, say so "
-                    "plainly rather than guessing.\n\n" + evidence
-                )
-            ),
-            HumanMessage(content=question),
-        ]
+
+    # --- Hop 1: search the codebase ---
+    hits = ds.search_code(question, n_results=4)
+    evidence_blocks = [search_code.invoke({"query": question})]
+
+    # --- Hop 2: expand the top hit's call graph, but ONLY if it's a
+    # genuinely relevant match. Out-of-domain questions (weak top hit)
+    # skip this so we don't expand something random. ---
+    if hits and hits[0].get("distance", 1.0) <= CODEQA_RELEVANCE_THRESHOLD:
+        top_symbol = hits[0].get("symbol", "")
+        if top_symbol:
+            expanded = expand_symbol.invoke({"name": top_symbol})
+            evidence_blocks.append(f"Call graph for {top_symbol}:\n{expanded}")
+
+    evidence = "\n\n".join(evidence_blocks)
+
+    # --- Context: prior investigation for the ticket in play, if any ---
+    ctx = ""
+    inv = ds.get_investigation(state.get("ticket_id") or "")
+    if inv:
+        ctx = f"\n\nRelevant prior investigation:\n{inv['brief']}\n"
+
+    # --- Synthesize: history passed through so "in this case" resolves ---
+    sys = SystemMessage(
+        content=(
+            CODE_QA_PROMPT
+            + ctx
+            + "\n\nRetrieved code (ground your answer in this):\n"
+            + evidence
+        )
     )
+    response = model.invoke([sys] + state["messages"])
     return {"messages": [response]}
 
 
@@ -500,7 +594,7 @@ def answer_status(state: AgentState) -> dict:
 def route_intent(state: AgentState) -> str:
     return {
         "INVESTIGATE": "load_ticket",
-        "FOLLOW_UP": "followup",
+        "FOLLOW_UP": "code_qa",
         "STATUS": "status",
         "CODE_QA": "code_qa",
     }.get(state["intent"], "other")
@@ -530,9 +624,8 @@ graph.add_node("ask_for_question", ask_for_question)
 graph.add_node("run_tools", run_tools)
 graph.add_node("evaluate_question", evaluate_question)
 graph.add_node("compose_brief", compose_brief)
-graph.add_node("code_qa", answer_codebase_question)
+graph.add_node("code_qa", answer_code_question)
 graph.add_node("status", answer_status)
-graph.add_node("followup", answer_followup)
 graph.add_node("other", answer_other)
 
 graph.set_entry_point("classify_intent")
@@ -541,7 +634,6 @@ graph.add_conditional_edges(
     route_intent,
     {
         "load_ticket": "load_ticket",
-        "followup": "followup",
         "status": "status",
         "code_qa": "code_qa",
         "other": "other",
@@ -570,14 +662,12 @@ graph.add_conditional_edges(
     {"pick": "pick_question", "retry": "ask_for_question", "compose": "compose_brief"},
 )
 
-graph.add_edge("followup", END)
 graph.add_edge("compose_brief", END)
 graph.add_edge("code_qa", END)
 graph.add_edge("status", END)
 graph.add_edge("other", END)
 
 compiled = graph.compile()
-
 
 # ---------- Public entry ----------
 def ask(text: str, user_id: str = "U001", history: list | None = None):

@@ -47,8 +47,14 @@ class DataSource(ABC):
     # -- Code search --
     @abstractmethod
     def search_code(self, query: str, n_results: int = 4) -> list[dict]:
-        """Semantic search over the codebase.
-        Returns list of {"id", "file", "symbol", "text"}."""
+        """Semantic search over the codebase. Returns list of
+        {"id", "file", "symbol", "kind", "start_line", "end_line",
+        "references", "bases", "parent_class", "text"}."""
+
+    @abstractmethod
+    def expand_symbol(self, name: str, file: str | None = None) -> dict:
+        """Return {"status", ...} call-graph info for a symbol. See
+        JsonDataSource.expand_symbol for the contract."""
 
     # -- Knowledge / history search --
     @abstractmethod
@@ -88,6 +94,26 @@ class JsonDataSource(DataSource):
         with open(data_dir / "code_chunks.json") as f:
             self._code_chunks = json.load(f)
 
+        # Loading in metadata
+        self._code_by_id = {c["id"]: c for c in self._code_chunks}
+        # --- call-graph indexes (in-memory, no Chroma) ---
+        # symbol name -> list of chunks defining that symbol (bare + qualified)
+        self._chunks_by_symbol: dict[str, list[dict]] = {}
+        for c in self._code_chunks:
+            sym = c["symbol"]
+            self._chunks_by_symbol.setdefault(sym, []).append(c)
+            # also index the bare method name so "send" finds "HTTPAdapter.send"
+            if "." in sym:
+                bare = sym.rsplit(".", 1)[1]
+                self._chunks_by_symbol.setdefault(bare, []).append(c)
+
+        # reverse edges: symbol name -> chunks whose `references` mention it.
+        # This is the "who calls X" index that item 1 could not answer.
+        self._callers_of: dict[str, list[dict]] = {}
+        for c in self._code_chunks:
+            for ref in c.get("references", []):
+                self._callers_of.setdefault(ref, []).append(c)
+
         with open(data_dir / "real_history.json") as f:
             history = json.load(f)
             self._history = history
@@ -112,8 +138,14 @@ class JsonDataSource(DataSource):
             embedding_function=ef,
             metadata={"hnsw:space": "cosine"},
         )
-        if self._code_col.count() == 0:
-            print("Indexing code chunks...")
+
+        # Rebuild if the chunk set changed (e.g. re-ran build_code_chunks.py).
+        # count()==0 alone never picks up added/removed chunks.
+        if self._code_col.count() != len(self._code_chunks):
+            print("Indexing code chunks (chunk set changed, rebuilding)...")
+            existing = self._code_col.get()["ids"]
+            if existing:
+                self._code_col.delete(ids=existing)
             self._code_col.upsert(
                 ids=[c["id"] for c in self._code_chunks],
                 documents=[
@@ -156,21 +188,121 @@ class JsonDataSource(DataSource):
 
     # -- Code search --
     def search_code(self, query: str, n_results: int = 4) -> list[dict]:
-        results = self._code_col.query(query_texts=[query], n_results=n_results)
-        docs = results["documents"][0]
+        """Semantic search over the codebase. Chroma returns matching IDs +
+        distances; we join IDs back to the full structured chunk and attach
+        the cosine distance so callers can judge match quality."""
+        results = self._code_col.query(
+            query_texts=[query],
+            n_results=n_results,
+            include=["distances"],
+        )
         ids = results["ids"][0]
+        dists = results["distances"][0]
         out = []
-        for chunk_id, doc in zip(ids, docs):
-            parts = chunk_id.split(":")
+        for chunk_id, dist in zip(ids, dists):
+            chunk = self._code_by_id.get(chunk_id)
+            if chunk is None:
+                continue
             out.append(
                 {
-                    "id": chunk_id,
-                    "file": parts[0] if parts else "",
-                    "symbol": parts[1] if len(parts) > 1 else "",
-                    "text": doc,
+                    "id": chunk["id"],
+                    "file": chunk["file"],
+                    "symbol": chunk["symbol"],
+                    "kind": chunk.get("kind", ""),
+                    "start_line": chunk.get("start_line"),
+                    "end_line": chunk.get("end_line"),
+                    "references": chunk.get("references", []),
+                    "bases": chunk.get("bases", []),
+                    "parent_class": chunk.get("parent_class"),
+                    "distance": dist, 
+                    "text": chunk["text"],
                 }
             )
         return out
+
+    def _compact(self, c: dict) -> dict:
+        """One-line descriptor of a chunk: enough to locate and understand
+        it without shipping the whole body."""
+        return {
+            "id": c["id"],
+            "file": c["file"],
+            "symbol": c["symbol"],
+            "kind": c.get("kind", ""),
+            "start_line": c.get("start_line"),
+            "end_line": c.get("end_line"),
+        }
+
+    def expand_symbol(self, name: str, file: str | None = None) -> dict:
+        """Return the local call graph for a symbol: what it calls (callees)
+        and what calls it (callers), as compact descriptors.
+
+        Resolution (Option 3):
+        - exact/bare name match, optionally narrowed by `file`
+        - if 0 matches  -> {"status": "not_found"}
+        - if >1 matches and no disambiguation -> {"status": "ambiguous",
+            "candidates": [...]}, agent re-calls with a qualified name/file
+        - if exactly 1 -> {"status": "ok", "symbol": ..., "callees":[...],
+            "callers":[...]}
+        """
+        matches = self._chunks_by_symbol.get(name, [])
+        if file:
+            matches = [c for c in matches if c["file"] == file]
+        # de-dupe (bare + qualified can point at the same chunk)
+        seen, uniq = set(), []
+        for c in matches:
+            if c["id"] not in seen:
+                seen.add(c["id"])
+                uniq.append(c)
+        matches = uniq
+
+        if not matches:
+            return {"status": "not_found", "name": name}
+        if len(matches) > 1:
+            return {
+                "status": "ambiguous",
+                "name": name,
+                "candidates": [self._compact(c) for c in matches],
+            }
+
+        target = matches[0]
+
+        # Callees: names this chunk references that resolve to a known chunk.
+        callees = []
+        for ref in target.get("references", []):
+            for c in self._chunks_by_symbol.get(ref, []):
+                callees.append(self._compact(c))
+        # de-dupe callees
+        seen, uniq = set(), []
+        for c in callees:
+            if c["id"] not in seen:
+                seen.add(c["id"])
+                uniq.append(c)
+        callees = uniq
+
+        # Callers: chunks whose references include this symbol (bare or qualified).
+        bare = target["symbol"].rsplit(".", 1)[-1]
+        callers = []
+        for key in {target["symbol"], bare}:
+            for c in self._callers_of.get(key, []):
+                if c["id"] != target["id"]:
+                    callers.append(self._compact(c))
+        seen, uniq = set(), []
+        for c in callers:
+            if c["id"] not in seen:
+                seen.add(c["id"])
+                uniq.append(c)
+        callers = uniq
+
+        return {
+            "status": "ok",
+            "symbol": target["symbol"],
+            "file": target["file"],
+            "kind": target.get("kind", ""),
+            "start_line": target.get("start_line"),
+            "end_line": target.get("end_line"),
+            "callees": callees,
+            "callers": callers,
+        }
 
     # -- Knowledge / history search --
     def search_knowledge(self, query: str, n_results: int = 4) -> list[dict]:
@@ -274,3 +406,6 @@ class ADODataSource(DataSource):
 
     def save_investigation(self, tid, uid, b):
         return self._local.save_investigation(tid, uid, b)
+
+    def expand_symbol(self, name, file=None):
+        return self._local.expand_symbol(name, file)

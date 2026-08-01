@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8" />
 <title>Ticket Context Provider</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <style>
   :root {
     --bg: #0f1115; --panel: #171a21; --border: #262a33;
     --text: #e6e8eb; --muted: #8b92a1; --accent: #5b8cff;
+    --col: 760px;              /* centered conversation width */
+    --resolved: #4caf7d; --warn: #d99a3f; --pending: #8b92a1;
   }
   * { box-sizing: border-box; margin: 0; }
   body {
@@ -34,32 +37,95 @@
   .mode-ado { background: #1a3a2a; color: #4caf7d; }
   .mode-json { background: #1a2a3a; color: #5b8cff; }
 
-  /* Chat */
+  /* Chat — centered narrow column, ChatGPT-style */
   #chat {
-    flex: 1; overflow-y: auto; padding: 24px;
-    display: flex; flex-direction: column; gap: 12px;
+    flex: 1; overflow-y: auto; padding: 28px 16px;
+    display: flex; flex-direction: column; gap: 18px;
   }
   .msg {
-    max-width: 760px; padding: 12px 16px; border-radius: 12px;
-    line-height: 1.6; font-size: 14px; white-space: pre-wrap;
+    width: 100%; max-width: var(--col); margin: 0 auto;
+    line-height: 1.6; font-size: 14px;
   }
-  .msg code {
-    background: rgba(91,140,255,0.15);
-    padding: 1px 5px;
-    border-radius: 3px;
-    font-size: 13px;
-  }
-  .user { align-self: flex-end; background: var(--accent); color: white; }
-  .assistant {
-    align-self: flex-start; background: var(--panel);
-    border: 1px solid var(--border);
-  }
-  .assistant b { color: var(--accent); }
-  .typing { color: var(--muted); font-style: italic; font-size: 13px; }
 
-  /* Footer */
-  footer {
-    padding: 16px 24px; border-top: 1px solid var(--border);
+  /* User: right-aligned accent bubble, kept narrow */
+  .user {
+    align-self: center;
+    display: flex; justify-content: flex-end;
+  }
+  .user .bubble {
+    background: var(--accent); color: #fff;
+    padding: 10px 15px; border-radius: 14px 14px 4px 14px;
+    max-width: 75%; white-space: pre-wrap; word-wrap: break-word;
+  }
+
+  /* Assistant: clean card that fills the column */
+  .assistant .bubble {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px 18px;
+  }
+  .typing .bubble { color: var(--muted); font-style: italic; font-size: 13px; }
+
+  /* Markdown elements inside assistant messages */
+  .assistant b, .assistant strong { color: var(--accent); font-weight: 600; }
+  .assistant h1, .assistant h2, .assistant h3 {
+    font-size: 15px; color: var(--text); margin: 12px 0 8px; font-weight: 600;
+  }
+  .assistant h1:first-child, .assistant h2:first-child { margin-top: 0; }
+  .assistant p { margin: 8px 0; }
+  .assistant ul, .assistant ol { margin: 8px 0 8px 22px; }
+  .assistant li { margin: 3px 0; }
+  .assistant hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+  .assistant code {
+    background: rgba(91,140,255,0.15);
+    padding: 1px 5px; border-radius: 3px; font-size: 13px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .assistant pre {
+    background: #0d0f13; border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 14px; overflow-x: auto; margin: 10px 0;
+  }
+  .assistant pre code {
+    background: none; padding: 0; font-size: 13px; line-height: 1.5;
+  }
+
+  /* Status cards — colored separation per investigated question */
+  .status-card {
+    border-left: 3px solid var(--border);
+    border-radius: 6px; padding: 10px 14px; margin: 12px 0 4px;
+    font-weight: 600;
+  }
+  .status-card .status-icon { margin-right: 8px; }
+  .status-resolved { background: rgba(76,175,125,0.10); border-left-color: var(--resolved); }
+  .status-warn     { background: rgba(217,154,63,0.10); border-left-color: var(--warn); }
+  .status-pending  { background: rgba(139,146,161,0.10); border-left-color: var(--pending); }
+
+  .assistant .look-at {
+    color: var(--muted); font-size: 11px; font-weight: 600;
+    letter-spacing: 0.5px; margin-top: 8px;
+  }
+  .assistant .pointer {
+    color: var(--accent); font-family: ui-monospace, monospace;
+    font-size: 13px; margin-left: 12px;
+  }
+
+  /* Footer + hints (hints now sit directly above the input) */
+  .footer-wrap {
+    border-top: 1px solid var(--border);
+    padding: 12px 16px 16px;
+  }
+  .hints {
+    max-width: var(--col); margin: 0 auto 10px;
+    color: var(--muted); font-size: 12px;
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .hint-chip {
+    background: var(--panel); border: 1px solid var(--border);
+    padding: 4px 10px; border-radius: 6px; cursor: pointer;
+    transition: border-color 0.2s;
+  }
+  .hint-chip:hover { border-color: var(--accent); }
+  .input-row {
+    max-width: var(--col); margin: 0 auto;
     display: flex; gap: 10px;
   }
   input[type=text] {
@@ -74,18 +140,6 @@
   }
   button:disabled { opacity: 0.4; cursor: default; }
   button:hover:not(:disabled) { opacity: 0.9; }
-
-  /* Hints */
-  .hints {
-    color: var(--muted); font-size: 12px; padding: 8px 24px 0;
-    display: flex; gap: 8px; flex-wrap: wrap;
-  }
-  .hint-chip {
-    background: var(--panel); border: 1px solid var(--border);
-    padding: 4px 10px; border-radius: 6px; cursor: pointer;
-    transition: border-color 0.2s;
-  }
-  .hint-chip:hover { border-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -100,13 +154,15 @@
     </div>
   </header>
 
-  <div class="hints" id="hints"></div>
   <div id="chat"></div>
 
-  <footer>
-    <input id="input" type="text" placeholder="e.g. Investigate work item 1" />
-    <button id="send">Send</button>
-  </footer>
+  <div class="footer-wrap">
+    <div class="hints" id="hints"></div>
+    <div class="input-row">
+      <input id="input" type="text" placeholder="e.g. Investigate work item 1" />
+      <button id="send">Send</button>
+    </div>
+  </div>
 
 <script>
 const chat = document.getElementById('chat');
@@ -123,7 +179,7 @@ const HINT_MESSAGES = [
   'Status on TICKET-2003',
 ];
 
-// Render clickable hint chips
+// Render clickable hint chips (now above the input bar)
 HINT_MESSAGES.forEach(msg => {
   const chip = document.createElement('span');
   chip.className = 'hint-chip';
@@ -132,30 +188,48 @@ HINT_MESSAGES.forEach(msg => {
   hints.appendChild(chip);
 });
 
+// Configure marked once.
+marked.setOptions({ breaks: true, gfm: true });
+
+function renderAssistant(text) {
+  let html = marked.parse(text);
+
+  // Wrap each status-led question line in a colored card for clean separation.
+  html = html.replace(
+    /<p>(✅|⚠️|⏳)\s*([\s\S]*?)<\/p>/g,
+    (m, icon, rest) => {
+      const cls = icon === '✅' ? 'status-resolved'
+                : icon === '⚠️' ? 'status-warn'
+                : 'status-pending';
+      return `<div class="status-card ${cls}"><span class="status-icon">${icon}</span>${rest}</div>`;
+    }
+  );
+
+  // Style "Look at:" labels and → file pointers from the brief.
+  html = html
+    .replace(/<p>\s*<strong>Look at:<\/strong>\s*<\/p>/g, '<div class="look-at">LOOK AT</div>')
+    .replace(/<p>→\s*([\s\S]*?)<\/p>/g, '<div class="pointer">→ $1</div>');
+
+  return html;
+}
+
 function addMsg(role, text) {
-  const div = document.createElement('div');
-  div.className = 'msg ' + role;
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ' + role;
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
 
   if (role === 'assistant') {
-    // Render markdown-like formatting
-    let html = text
-      .replace(/## (.*)/g, '<div style="font-size:15px;font-weight:600;margin-bottom:8px;color:var(--accent)">$1</div>')
-      .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
-      .replace(/`([^`]+)`/g, '<code style="background:rgba(91,140,255,0.15);padding:1px 5px;border-radius:3px;font-size:13px">$1</code>')
-      .replace(/✅/g, '<span style="color:#4caf7d">✅</span>')
-      .replace(/⚠️/g, '<span style="color:#d99a3f">⚠️</span>')
-      .replace(/⏳/g, '<span style="color:#8b92a1">⏳</span>')
-      .replace(/^→ (.*)$/gm, '<div style="color:var(--accent);font-family:monospace;font-size:13px;margin-left:12px">→ $1</div>')
-      .replace(/\*\*Look at:\*\*/g, '<div style="color:var(--muted);font-size:12px;margin-top:4px;font-weight:600">LOOK AT</div>')
-      .replace(/\n/g, '<br>');
-    div.innerHTML = html;
+    bubble.innerHTML = renderAssistant(text);
   } else {
-    div.innerHTML = text.replace(/\n/g, '<br>');
+    bubble.textContent = text;   // user input: no HTML injection
   }
 
-  chat.appendChild(div);
+  wrap.appendChild(bubble);
+  chat.appendChild(wrap);
   chat.scrollTop = chat.scrollHeight;
-  return div;
+  return wrap;
 }
 
 async function loadUsers() {

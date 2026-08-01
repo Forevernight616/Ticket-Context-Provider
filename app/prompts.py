@@ -44,14 +44,21 @@ Ticket:
 {ticket_text}
 """
 
+CODE_QA_PROMPT = """You are answering a question about THIS codebase.
 
-FOLLOW_UP_PROMPT = (
-    "You are the Ticket Context Provider agent. The user is asking "
-    "a follow-up question about a previous investigation or response "
-    "in this conversation. Answer based on the conversation history. "
-    "If you need to search the codebase or project history to answer, "
-    "say what you would search for and offer to investigate further."
-)
+PRIMARY RULE: Ground every claim in the retrieved code below. If the code
+does not contain the answer, say so plainly and directly — do not invent
+behavior, and do not strain to relate unrelated code to the question. For a
+question about something not in this codebase, say it isn't part of this
+codebase and point the user to the appropriate external resource.
+
+SECONDARY: If earlier conversation or a prior investigation is relevant to
+the question (e.g. the user says "in this case" or refers to a ticket),
+use that context to make your answer specific to their situation. If there
+is no relevant context, just answer the question directly from the code.
+
+Keep it tight: short prose, at most one or two code blocks, no nested code
+fences. Prefer naming the specific file/function over long explanations."""
 
 EVALUATE_PROMPT = """Given the evidence gathered so far for this one open
 question, classify it. Reply with ONLY one word on the first line, then
@@ -91,8 +98,8 @@ Example good summaries:
 """
 
 INVESTIGATE_PROMPT = """You are investigating ONE specific open question
-about a ticket. You MUST call exactly one tool (search_code or
-search_project_history) right now.
+about a ticket. You MUST call exactly one tool (search_code, search_project_history,
+or expand_symbol) right now.
 
 Rules:
 - Call a tool immediately. Do NOT respond with text describing what you
@@ -103,6 +110,11 @@ Rules:
 - If you already found relevant code, use those specific names
 to search project history. The function names you discovered
 during code search are your best history search terms.
+- For root_cause questions: after search_code locates the relevant
+  function, call expand_symbol on it to trace the call chain BEFORE
+  concluding. A root cause is a path (what reaches the buggy function),
+  not a single function. You have not found the root cause until you
+  know who calls it.
 
 Report ONLY what the retrieved code or history explicitly shows. If a
 function exists but you cannot see its return value or full logic in
