@@ -161,19 +161,33 @@ class JsonDataSource(DataSource):
             embedding_function=ef,
             metadata={"hnsw:space": "cosine"},
         )
-        if self._history_col.count() == 0:
-            print("Indexing project history...")
-            self._history_col.upsert(
-                ids=[h["id"] for h in self._history],
-                documents=[f"{h['title']}\n\n{h['body']}" for h in self._history],
-            )
-        else:
-            print(f"Loaded {self._history_col.count()} project history items.")
 
-        print(
-            f"  indexed {len(self._code_chunks)} code chunks, "
-            f"{len(self._history)} history items."
-        )
+        history_docs = [f"{h['title']}\n\n{h['body']}" for h in self._history]
+        history_ids = [h["id"] for h in self._history]
+
+        self._history_ticket_lookup = {}
+        ticket_docs, ticket_ids = [], []
+        for t in self._tickets.values():
+            hid = f"hist-{t['id']}"  # e.g. hist-TICKET-1
+            ticket_docs.append(f"{t['title']}\n\n{t.get('body', '')}")
+            ticket_ids.append(hid)
+            self._history_ticket_lookup[hid] = t
+
+        combined_ids = history_ids + ticket_ids
+        combined_docs = history_docs + ticket_docs
+
+        # Size-based rebuild (NOT == 0), so adding tickets/history re-indexes.
+        if self._history_col.count() != len(combined_ids):
+            print(
+                f"Indexing project history ({len(history_ids)} history + "
+                f"{len(ticket_ids)} tickets)..."
+            )
+            existing = self._history_col.get()["ids"]
+            if existing:
+                self._history_col.delete(ids=existing)
+            self._history_col.upsert(ids=combined_ids, documents=combined_docs)
+        else:
+            print(f"Loaded {self._history_col.count()} history+ticket items.")
 
     # -- Users --
     def get_user(self, user_id: str) -> dict | None:
@@ -214,7 +228,7 @@ class JsonDataSource(DataSource):
                     "references": chunk.get("references", []),
                     "bases": chunk.get("bases", []),
                     "parent_class": chunk.get("parent_class"),
-                    "distance": dist, 
+                    "distance": dist,
                     "text": chunk["text"],
                 }
             )
@@ -305,22 +319,40 @@ class JsonDataSource(DataSource):
         }
 
     # -- Knowledge / history search --
-    def search_knowledge(self, query: str, n_results: int = 4) -> list[dict]:
+    def search_knowledge(
+        self, query: str, n_results: int = 4, exclude_ticket_id: str | None = None
+    ) -> list[dict]:
         results = self._history_col.query(
             query_texts=[query],
-            n_results=n_results,
+            n_results=n_results
+            + 1,  # fetch one extra in case ADO ticket exists in tickets.json
             include=["documents", "distances"],
         )
         ids = results["ids"][0]
         distances = results["distances"][0]
+        exclude_key = f"hist-{exclude_ticket_id}" if exclude_ticket_id else None
         out = []
         for hid, dist in zip(ids, distances):
-            # Cosine distance > 0.5 means very weak match — skip it
             if dist > 0.5:
                 continue
-            h = self._history_by_id.get(hid)
-            if h:
-                out.append(dict(h))
+            if hid == exclude_key:
+                continue
+            if hid in self._history_by_id:
+                out.append(dict(self._history_by_id[hid]))
+            elif hid in self._history_ticket_lookup:
+                t = self._history_ticket_lookup[hid]
+                out.append(
+                    {
+                        "id": t["id"],
+                        "type": "ticket",
+                        "status": t.get("status", "n/a"),
+                        "date": t.get("date", "n/a"),
+                        "title": t["title"],
+                        "body": t.get("body", ""),
+                    }
+                )
+            if len(out) >= n_results:  # stop once we have enough post-exclusion
+                break
         return out
 
     # -- Investigations --
@@ -336,7 +368,7 @@ class JsonDataSource(DataSource):
         }
         self._investigations.append(record)
         self._investigations_path.write_text(json.dumps(self._investigations, indent=2))
-        return f"Investigation brief saved on {ticket_id}."
+        return f"Finished Investigation for {ticket_id}"
 
 
 # ---------- Factory ----------
@@ -398,8 +430,8 @@ class ADODataSource(DataSource):
     def search_code(self, query, n_results=4):
         return self._local.search_code(query, n_results)
 
-    def search_knowledge(self, query, n_results=4):
-        return self._local.search_knowledge(query, n_results)
+    def search_knowledge(self, query, n_results=4, exclude_ticket_id=None):
+        return self._local.search_knowledge(query, n_results, exclude_ticket_id)
 
     def get_investigation(self, tid):
         return self._local.get_investigation(tid)

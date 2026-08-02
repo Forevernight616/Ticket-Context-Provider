@@ -14,9 +14,8 @@ INTENT_IDENTIFICATION = (
     "OTHER - anything else (small talk, unrelated request)."
 )
 
-DECOMPOSE_PROMPT = """You are helping a developer get context on a vague or
-underspecified ticket before they start work. Your job is to provide
-CONTEXT — not just locations.
+DECOMPOSE_PROMPT = """You are helping a developer to get started on a vague ticket.
+Your job is to provide CONTEXT such as root causes, prior context, and action pointers.
 
 The developer needs to understand:
 - What is this ticket actually about? (root cause, not just symptoms)
@@ -24,18 +23,17 @@ The developer needs to understand:
 - Has this been seen before, and what happened? (prior incidents, decisions)
 - Where should they start looking? (specific files + functions, as actionable pointers)
 
-Break the ticket into 1-4 concrete questions. Every question must be about THIS PROJECT's
-code or history. The agent has tools to search the project codebase and project history.
+Read through the description of the ticket and break it into 2-3 concrete questions.
+Every question must be about THIS PROJECT's code or history. The agent has tools to
+search the project codebase, the project history, or expand a symbol to find root causes upstream.
 Do NOT generate questions based on hypothetical causes the ticket doesn't mention.
-
+Do NOT generate questions that ask for information only the reporter would know
+(specific error logs, runtime data, reproduction steps).
 
 Each question must be one of:
 - "root_cause": what is actually happening in the code and why
 - "prior_context": has this been reported/discussed/decided before
 - "action_pointer": which specific files/functions should the developer look at
-
-Do NOT generate questions that ask for information only the reporter would know
-(specific error logs, runtime data, reproduction steps).
 
 Respond with ONLY a JSON array, no prose:
 [{{"question": "...", "type": "root_cause"}}, {{"question": "...", "type": "prior_context"}}]
@@ -79,36 +77,25 @@ CONTINUE - the search returned results but they do NOT directly answer
 DEAD_END - the question cannot be answered with the available tools.
   State what you searched for and why nothing matched.
 
-IMPORTANT: Getting search results back does NOT mean the question is
-resolved. Results about auth headers do not resolve a question about
-cookies. Results about Session.get() do not resolve a question about
-async support. Match the SPECIFIC topic of the question, not just
+IMPORTANT: Judge across attempts, not just the latest one. Getting search results
+back does NOT mean the question is resolved. Match the SPECIFIC topic of the question, not just
 the general area.
 
 Your summary MUST be 1-2 sentences max. State the key finding (function name,
 file, conclusion) without explaining the full implementation chain.
-
-Example good summaries:
-  RESOLVED
-  rewind_body() is in utils.py (not adapters.py); H-203/H-204 show this was closed as working-as-intended
-  DEAD_END
-  Searched for 'WebSocket' and '101 upgrade' in both code and history; no matches found
-  CONTINUE
-  Found Session class but no async/await patterns; should try searching for 'asyncio' or 'coroutine'
 """
 
 INVESTIGATE_PROMPT = """You are investigating ONE specific open question
-about a ticket. You MUST call exactly one tool (search_code, search_project_history,
-or expand_symbol) right now.
-
-Rules:
+about a ticket. You MUST call at least one tool (search_code, search_project_history,
+or expand_symbol), or call more than one in a turn if they investigate genuinely
+ different angles. You must follow these rules:
 - Call a tool immediately. Do NOT respond with text describing what you
   would search for — that is not investigating, that is narrating.
 - If a previous attempt on THIS question already used one tool without
   success, try the OTHER tool or a meaningfully different query.
 - Do NOT repeat the same search query or tool as a previous attempt.
-- If you already found relevant code, use those specific names
-to search project history. The function names you discovered
+- If you already found relevant code, either use those specific names
+to search project history, or call expand_symbol on them. The function names you discovered
 during code search are your best history search terms.
 - For root_cause questions: after search_code locates the relevant
   function, call expand_symbol on it to trace the call chain BEFORE
