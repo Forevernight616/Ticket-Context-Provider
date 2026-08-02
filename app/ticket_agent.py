@@ -203,6 +203,7 @@ def _extract_ticket_id(text: str) -> str | None:
             return f"TICKET-{m.group(1)}"
     return None
 
+
 def load_ticket(state: AgentState) -> dict:
     """ticket authorization + loading step"""
     text = state["messages"][-1].content
@@ -500,7 +501,8 @@ def compose_brief(state: AgentState) -> dict:
 
         # Explanation — evidence as concise prose
         evidence_entries = [
-            e for e in q["evidence"]
+            e
+            for e in q["evidence"]
             if e and e not in ("RESOLVED", "CONTINUE", "DEAD_END")
         ]
         if q["status"] in ("resolved", "dead_end") and evidence_entries:
@@ -668,6 +670,7 @@ graph.add_edge("status", END)
 graph.add_edge("other", END)
 
 compiled = graph.compile()
+
 
 # ---------- Public entry ----------
 def ask(text: str, user_id: str = "U001", history: list | None = None):
