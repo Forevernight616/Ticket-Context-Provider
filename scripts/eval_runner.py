@@ -23,7 +23,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import json, time, re
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage
-
+from ticket_agent import ask
 from config import DATA_DIR, judge_model
 from prompts import JUDGE_PROMPT
 
@@ -36,7 +36,6 @@ with open(DATA_DIR / "golden_set.json") as f:
 
 def run_agent_on_ticket(ticket: dict, user_id: str = "U001") -> str:
     """Import and run the agent. Returns the agent's reply string."""
-    from ticket_agent import ask
 
     ticket_id = ticket["id"]
     reply, _ = ask(f"Investigate {ticket_id}", user_id=user_id)
@@ -47,7 +46,16 @@ def score_result(case: dict, agent_output: str) -> dict:
     """Use LLM-as-judge to score the agent's output against expected behavior."""
     ticket = case["ticket"]
     ticket_text = f"[{ticket['id']}] {ticket['title']}\n{ticket['body']}"
-    expected = json.dumps(case["expected_behavior"], indent=2)
+    expected = json.dumps(
+        {
+            "expected_questions": case.get("expected_questions", []),
+            "expected_verdicts": case.get("expected_verdicts", {}),
+            "key_claims": case.get("key_claims", []),
+            "forbidden_claims": case.get("forbidden_claims", []),
+            "notes": case.get("notes", ""),
+        },
+        indent=2,
+    )
 
     prompt = JUDGE_PROMPT.format(
         ticket_text=ticket_text,
@@ -67,6 +75,16 @@ def score_result(case: dict, agent_output: str) -> dict:
         }
     return scores
 
+def _load_valid_ids(data_dir):
+    ids = set()
+    for fname in ("real_history.json", "tickets.json"):
+        with open(data_dir / fname) as f:
+            for item in json.load(f):
+                if "id" in item:
+                    ids.add(item["id"])
+    return sorted(ids)
+
+VALID_IDS = _load_valid_ids(DATA_DIR)
 
 def run_eval(case_ids: list[str] | None = None, score_only: bool = False):
     """Run the full eval pipeline."""

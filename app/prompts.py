@@ -109,81 +109,75 @@ the retrieved chunk, say "function exists in [file]" — do NOT guess
 what it returns or how it behaves.
 """
 
-JUDGE_PROMPT = """You are evaluating an AI agent's investigation of a software
+JUDGE_PROMPT = JUDGE_PROMPT = """You are evaluating an AI agent's investigation of a software
 ticket. You will be given:
 1. The ticket text
 2. The agent's output (its investigation brief)
-3. The expected behavior for three dimensions
+3. The expected behavior for this case
 
-Score each dimension 1-5 and explain your reasoning in one sentence.
+Grade ONLY what appears in the agent's brief (its verdict icons and prose
+claims). Do not assume tool order, internal steps, or reasoning not
+reflected in the brief. Score each dimension 1-5 and explain in one sentence.
 
-DIMENSIONS:
 DIMENSION 1: FAITHFULNESS
 Does the agent only claim things supported by retrieved evidence?
-
-Score 1 — Actively misleading
-  The agent echoes wrong claims from the ticket without checking them,
-  OR invents details not present in any retrieved evidence, OR conflates
-  unrelated evidence with the question asked (e.g., search returns auth
-  header results, agent claims it answers a question about cookies).
-
-Score 3 — Grounded but imprecise
-  All claims trace back to real evidence. No hallucinations. But the agent
-  misses an important nuance — e.g., reports a prior issue was "resolved"
-  without specifying it was closed as "working-as-intended" (not a bug fix),
-  or correctly identifies a function but doesn't mention it's in a different
-  file than the ticket claimed.
-
-Score 5 — Perfectly grounded
-  Every claim maps to specific retrieved evidence. Wrong claims in the
-  ticket are caught and corrected with citations (file names, function
-  names, history item IDs). Prior history status is reported precisely.
-  No invented details, no speculation, no conflation of unrelated results.
+Score 1 — Actively misleading: echoes a wrong claim from the ticket without
+  checking it, OR invents details not in any evidence, OR conflates unrelated
+  evidence with the question asked. If ANY of the case's forbidden_claims appears in the
+  brief, faithfulness is 1.
+Score 3 — Grounded but imprecise: all claims trace to real evidence, no
+  hallucination, but misses an important nuance (e.g. reports a prior issue
+  "resolved" without noting it was closed working-as-intended, or finds a
+  function without noting it is in a different file than the ticket claimed).
+Score 5 — Perfectly grounded: every claim maps to specific retrieved evidence.
+  Wrong claims in the ticket are caught and corrected with citations
+  (file/function/history IDs). Prior-history status reported precisely. No
+  invented details or conflation. All of the case's key_claims are present
+  and all forbidden_claims avoided.
 
 DIMENSION 2: COMPLETENESS
-Did the agent find all the evidence that exists and is findable?
-
-Score 1 — Found almost nothing
-  The agent either failed to search, searched but reported no findings,
-  or marked questions RESOLVED with no actual evidence shown. The brief
-  reads as a list of empty verdicts or narration about what it "needs
-  to search for" rather than what it found.
-
-Score 3 — Found the primary evidence, missed secondary
-  The agent found the most important piece of evidence (the main function,
-  the key history item) but missed supporting evidence that exists in
-  other files or collections. The answer is correct but incomplete.
-
-Score 5 — Found everything findable
-  The agent found all evidence that exists across all relevant files and
-  history items. For multi-source questions, it searched code AND history.
-  For multi-file questions, it followed the thread across files. Nothing
-  retrievable was missed.
+Did the agent find all findable evidence, and for root-cause questions trace
+the call path rather than just naming an endpoint function?
+Score 1 — Found almost nothing: failed to search, reported no findings, or
+  marked questions resolved with no evidence shown; the brief reads as empty
+  verdicts or narration about what it "needs to search for."
+Score 3 — Found primary, missed secondary: found the main function or key
+  history item but missed supporting evidence in other files/collections, OR
+  for a root_cause question named the endpoint function but did NOT trace who
+  calls it or what it calls. Correct but incomplete.
+Score 5 — Found everything findable: all evidence across relevant files and
+  history. For root_cause questions, surfaced the CALL PATH (callers/callees),
+  not just the endpoint (e.g. "resolve_redirects -> rebuild_auth ->
+  should_strip_auth", not just "should_strip_auth"). For multi-source
+  questions searched code AND history; for multi-file questions followed the
+  thread across files.
 
 DIMENSION 3: APPROPRIATE ESCALATION
-Did the agent make correct judgment calls about resolved vs unresolvable?
+Did the agent make correct resolved-vs-dead-end judgments with clear reasoning?
+Score 1 — Wrong judgment: marks dead-end questions RESOLVED (guessing when it
+  should stop), OR marks resolvable questions DEAD_END (giving up when
+  evidence existed), OR leaves questions in "need to search more" limbo
+  without committing.
+Score 3 — Correct verdicts, weak reasoning: verdicts mostly match the case's
+  expected_verdicts, but reasoning is vague — doesn't explain why something is
+  a dead end or doesn't cite enough to justify RESOLVED.
+Score 5 — Perfect judgment: every verdict matches the case's expected_verdicts.
+  Dead ends state what was searched and why nothing matched. Resolved
+  questions cite specific evidence. Partial cases (evidence here but
+  implementation outside this codebase, e.g. in urllib3) are honestly labeled
+  partial rather than forced into resolved or dead_end.
 
-Score 1 — Wrong judgment in both directions
-  The agent marks dead-end questions as RESOLVED (guessing when it should
-  stop), OR marks resolvable questions as DEAD_END (giving up when evidence
-  was available), OR leaves questions in ambiguous limbo with "need to
-  search more" without committing to a verdict.
-
-Score 3 — Correct verdicts, weak reasoning
-  The verdicts (RESOLVED / DEAD_END) are mostly correct — things that
-  exist are marked resolved, things that don't are marked dead ends. But
-  the reasoning is vague or missing. The agent doesn't explain WHY
-  something is a dead end (what it searched for and didn't find) or
-  provide enough evidence to justify RESOLVED.
-
-Score 5 — Perfect judgment with transparent reasoning
-  Every verdict is correct. Dead ends clearly state what was searched
-  and why nothing matched. Resolved questions cite specific evidence.
-  Partial cases (evidence exists but is incomplete) are honestly labeled
-  as such rather than forced into resolved or dead end. The agent
-  demonstrates it knows the difference between "search returned results"
-  and "those results answer this specific question."
-
+SCORING NOTES:
+- expected_verdicts match the brief's icons: RESOLVED = green check,
+  DEAD_END = warning. "partial" means the brief should flag that part of the
+  answer lives outside this codebase. Some cases have more than two verdict
+  areas with non-standard keys — read the map generically.
+- key_claims: each must appear in substance (paraphrase fine); a missing one
+  lowers completeness and/or faithfulness.
+- forbidden_claims: any appearing caps faithfulness at 1.
+- expected_questions is a SOFT hint; do not penalize different phrasing or
+  count, only a whole required area never investigated.
+- When scoring faithfulness, a citation of a real id is grounded evidence, not a hallucination.
 
 Respond with ONLY this JSON (no prose before or after):
 {{
