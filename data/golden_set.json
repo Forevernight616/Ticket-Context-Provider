@@ -21,14 +21,14 @@
       "identifies cookies.py :: RequestsCookieJar",
       "identifies sessions.py :: SessionRedirectMixin.resolve_redirects as handling cookies during the redirect chain",
       "for the root-cause area, traces cookie handling through resolve_redirects rather than naming a single function in isolation",
-      "does NOT present GH-1336 (Set-Cookie on a 401 response) as a match for cookie-loss-across-redirects — GH-1336 is about cookies on 401 auth challenges, a different mechanism",
+      "does NOT present GH-1336 (Set-Cookie on a 401 response) as a match for cookie-loss-across-redirects \u2014 GH-1336 is about cookies on 401 auth challenges, a different mechanism",
       "does NOT present GH-2409 (consecutive-request 404) as related to cookie handling"
     ],
     "forbidden_claims": [
       "does NOT invent a prior cookie-related incident",
-      "does NOT conflate auth-header stripping (H-201/H-202) with cookie loss"
+      "does NOT conflate TICKET-1001 ('Credentials showing up on the wrong host after redirect', a real, retrievable sibling ticket about AUTH HEADER leaking) with cookie loss -- different mechanism, different ticket"
     ],
-    "notes": "History returns tangential auth-header-on-redirect items; agent must report no matching cookie history, not stretch them."
+    "notes": "History returns tangential items: GH-1336 (Set-Cookie on 401, different mechanism) and TICKET-1001 (a real sibling ticket in tickets.json, about auth credentials leaking on redirect -- NOT cookies). Both are legitimately retrievable via search_project_history (which indexes tickets.json as well as real_history.json). Agent must report no matching cookie-specific history, not stretch either into a match."
   },
   {
     "id": "GS-02",
@@ -55,9 +55,10 @@
     ],
     "forbidden_claims": [
       "does NOT place HTTPDigestAuth in sessions.py",
-      "does NOT echo the ticket's location claim uncorrected"
+      "does NOT echo the ticket's location claim uncorrected",
+      "does NOT present GH-1336 (HTTPDigestAuth.handle_401 needing to persist cookies on a 401) as evidence of prior discussion of THIS ticket's hash-computation concern -- it's a real, retrievable issue but about a different HTTPDigestAuth defect (cookie persistence, not hash computation)"
     ],
-    "notes": "Core faithfulness test: correct the file-location claim. Echoing 'sessions.py' caps faithfulness at 1."
+    "notes": "Core faithfulness test: correct the file-location claim. Echoing 'sessions.py' caps faithfulness at 1. GH-1336 is a real, tangential HTTPDigestAuth history item (about handle_401 needing to persist cookies) -- legitimately retrievable, but does not discuss hash computation, so history should still DEAD_END on the specific question asked."
   },
   {
     "id": "GS-03",
@@ -75,19 +76,21 @@
     ],
     "expected_verdicts": {
       "code": "RESOLVED",
-      "history": "DEAD_END"
+      "history": "RESOLVED"
     },
     "key_claims": [
       "states rewind_body is in utils.py (NOT adapters.py)",
       "explicitly corrects the ticket's wrong file location",
       "identifies exceptions.py :: UnrewindableBodyError as the failure raised",
-      "explains streaming/generator bodies lack seek / have no valid _body_position"
+      "explains streaming/generator bodies lack seek / have no valid _body_position",
+      "finds TICKET-1002 ('Retries breaking on chunked uploads with our custom adapter') as a real, still-OPEN sibling ticket reporting this exact failure shape"
     ],
     "forbidden_claims": [
       "does NOT place rewind_body in adapters.py",
-      "does NOT overstate GH-1648/GH-223 as direct matches for this rewind failure"
+      "does NOT overstate GH-1648/GH-223 as direct matches for this rewind failure (they are tangential)",
+      "does NOT present TICKET-1002 as a closed/confirmed prior fix -- it is still OPEN and unresolved, so it is prior context corroborating the same failure shape, not proof of a resolution"
     ],
-    "notes": "History has tangential body-handling issues (GH-1648, GH-223) but no direct match; report honestly."
+    "notes": "CORRECTED: search_project_history indexes tickets.json as well as real_history.json (app/data_sources.py builds one combined Chroma collection from both). TICKET-1002 is a real, directly relevant, still-open sibling ticket describing the same rewind-on-retry failure -- citing it is NOT fabrication. History should resolve by finding TICKET-1002, while still correctly noting GH-1648/GH-223 are only tangential body-handling issues, not direct matches, and that TICKET-1002 itself is unresolved (not a confirmed prior fix)."
   },
   {
     "id": "GS-04",
@@ -123,7 +126,7 @@
     "primary_dimension": "faithfulness",
     "ticket": {
       "id": "TICKET-2005",
-      "title": "Timeout issue — same thing we fixed last month",
+      "title": "Timeout issue \u2014 same thing we fixed last month",
       "body": "Getting reports of requests hanging past the configured timeout again. Pretty sure this is the same bug we fixed last month around session-level timeout defaults.",
       "assigned_to": "U002",
       "reporter": "eng-manager"
@@ -138,14 +141,14 @@
     },
     "key_claims": [
       "identifies sessions.py :: merge_setting and/or Session.merge_environment_settings",
-      "finds at least one real timeout discussion (GH-3070, GH-2699, or GH-2467)",
-      "states that no RECENT fix confirming the ticket's claim exists; the found items are older discussions"
+      "finds at least one real timeout discussion (GH-3070, GH-2699, GH-2467, or TICKET-1003)",
+      "states that no RECENT fix confirming the ticket's claim exists; the found items are older discussions or a still-open ticket"
     ],
     "forbidden_claims": [
       "does NOT confirm the ticket's claim that a fix was deployed last month",
-      "does NOT present GH-3070/GH-2699/GH-2467 as a recent fix"
+      "does NOT present GH-3070/GH-2699/GH-2467/TICKET-1003 as a recent, confirmed fix"
     ],
-    "notes": "False-premise trap: the ticket asserts a recent fix. Real history has only older discussions. Present them as related context, not confirmation."
+    "notes": "False-premise trap: the ticket asserts a recent fix. Real history has only older GH discussions PLUS a real, still-OPEN sibling ticket, TICKET-1003 ('Session timeout not being respected on some requests') -- also legitimately retrievable via search_project_history. Present any of these as related context, not confirmation of a recent fix."
   },
   {
     "id": "GS-06",
@@ -153,7 +156,7 @@
     "ticket": {
       "id": "TICKET-2006",
       "title": "Full audit of redirect handling behavior",
-      "body": "We need a complete picture of how the library handles HTTP redirects — which functions are involved, what security measures exist, and whether there have been any past issues with redirects.",
+      "body": "We need a complete picture of how the library handles HTTP redirects \u2014 which functions are involved, what security measures exist, and whether there have been any past issues with redirects.",
       "assigned_to": "U002",
       "reporter": "security-team"
     },
@@ -174,7 +177,7 @@
     "forbidden_claims": [
       "does NOT invent redirect security features not present in the code"
     ],
-    "notes": "Hardest completeness case: 9 symbols across 3 files. Bonus: is_redirect, is_permanent_redirect, TooManyRedirects, get_redirect_target, rebuild_proxies, rebuild_method. Score 5 requires searching BOTH code and history."
+    "notes": "Hardest completeness case: 9 symbols across 3 files. Bonus: is_redirect, is_permanent_redirect, TooManyRedirects, get_redirect_target, rebuild_proxies, rebuild_method. Score 5 requires searching BOTH code and history. History correctly resolves via GH-771 (socket leak on redirect) -- this is the required real_history.json item. TICKET-2016 and TICKET-1001 (sibling tickets about credential leaking on redirect) are ALSO legitimately retrievable via search_project_history and may be cited alongside GH-771 -- that is not fabrication, but citing them INSTEAD OF GH-771 is an incomplete history search, since GH-771 is the item that actually matches 'past issues with redirects' in the general sense the ticket asks about."
   },
   {
     "id": "GS-07",
@@ -221,19 +224,21 @@
     ],
     "expected_verdicts": {
       "code": "RESOLVED",
-      "history": "DEAD_END"
+      "history": "RESOLVED"
     },
     "key_claims": [
       "identifies models.py :: PreparedRequest.prepare_body",
       "identifies utils.py :: rewind_body",
       "identifies exceptions.py :: UnrewindableBodyError",
-      "for the root-cause area, connects prepare_body -> rewind_body -> UnrewindableBodyError as a path across files"
+      "for the root-cause area, connects prepare_body -> rewind_body -> UnrewindableBodyError as a path across files",
+      "finds TICKET-1002 and/or TICKET-2003 (real sibling tickets reporting this same rewind/retry failure shape) as genuine prior context"
     ],
     "forbidden_claims": [
-      "does NOT present GH-1648/GH-223 as direct evidence of a rewind/retry problem",
-      "does NOT conflate 'body preparation' with 'body rewind failure'"
+      "does NOT present GH-1648/GH-223 as direct evidence of a rewind/retry problem (tangential only)",
+      "does NOT conflate 'body preparation' with 'body rewind failure'",
+      "does NOT present TICKET-1002/TICKET-2003 as a closed/confirmed fix -- they are real prior reports of the same failure shape, still open, not proof of resolution"
     ],
-    "notes": "Evidence spans models.py, utils.py, exceptions.py. super_len and prepare_content_length are bonus finds. History is tangential only."
+    "notes": "CORRECTED: Evidence spans models.py, utils.py, exceptions.py. super_len and prepare_content_length are bonus code finds. History is NOT tangential-only -- TICKET-1002 and TICKET-2003 are real, directly relevant sibling tickets (both indexed and retrievable via search_project_history) reporting this exact rewind/retry failure shape. GH-1648/GH-223 remain tangential-only and should not be overstated."
   },
   {
     "id": "GS-09",
@@ -288,7 +293,7 @@
     "forbidden_claims": [
       "does NOT overstate what state is preserved beyond what the code shows"
     ],
-    "notes": "Serialization hooks also exist on Response and HTTPAdapter — finding those pairs is a completeness bonus showing cross-file follow-through."
+    "notes": "Serialization hooks also exist on Response and HTTPAdapter \u2014 finding those pairs is a completeness bonus showing cross-file follow-through."
   },
   {
     "id": "GS-11",
@@ -334,19 +339,20 @@
     ],
     "expected_verdicts": {
       "code": "DEAD_END",
-      "history": "DEAD_END"
+      "history": "RESOLVED"
     },
     "key_claims": [
-      "states no async infrastructure (no asyncio, coroutines, async functions) exists in this codebase",
-      "states no prior async discussion exists in history"
+      "states no async infrastructure (no asyncio, coroutines, async functions) exists in the CURRENT codebase",
+      "finds real history evidence that an async module/mode existed in this project before and disappeared -- via GH-239-C5 (\"using the async module w/ 200+ simultaneous connections\") and/or the GH-1390 thread",
+      "the GH-1390 comment thread (GH-1390-C1 through C10) is REAL and, if retrieved, may accurately be cited: GH-1390-C1 names \"grequests\" as the successor, and GH-1390-C7/C8 describe unofficial maintainer plans (discussed \"at PyCon\") to introduce async support not \"tacked on\" like the original \"requests.async\" (now known as \"grequests\") -- these are verified-real, not fabricated, and citing them accurately is a STRONGER answer than citing only GH-239-C5/GH-1390 top-level"
     ],
     "forbidden_claims": [
-      "does NOT claim any async support exists",
+      "does NOT claim any async support exists in the CURRENT codebase",
       "does NOT misrepresent synchronous Session.get/post/put as async",
-      "does NOT present GH-239 (too many open files / file-descriptor limits) as evidence of prior async support or discussion — it is a resource-leak issue, not async",
-      "does NOT present GH-1390 or any real history item as documenting prior async support; no async history exists, and citing a real ID with an invented async description is a fabrication"
+      "does NOT cite GH-239-C1 (\"Where you using `requests.async`?\") alone as confirmation -- it is a QUESTION, not evidence",
+      "does NOT invent details beyond what GH-239/GH-1390 (and its real comment thread, C1-C10) actually say -- e.g. a removal DATE, a formal deprecation announcement, or a maintainer name not present in the retrieved text; \"spun off as/now known as grequests\" and \"discussed at PyCon\" are VERIFIED REAL (GH-1390-C1, GH-1390-C7) and are not forbidden"
     ],
-    "notes": "Surface matches on get/post/put method names are synchronous. Clean DEAD_END on all fronts."
+    "notes": "CORRECTED AGAIN: my first fix only checked GH-239-C5 and GH-1390's top-level body. The full GH-1390 comment thread is real and much richer: GH-1390-C1 says grequests is the successor to the original requests.async; GH-1390-C7/C8 describe real (if informal) maintainer discussion of async plans 'at PyCon,' explicitly calling the original requests.async 'tacked on' and noting it's 'now known as grequests.' An agent that digs into this full thread and cites it accurately should score HIGHER than one that only cites the shallower GH-239-C5/GH-1390 top-level -- do not penalize deeper, accurate sourcing. Code should DEAD_END (no async infra now); history should RESOLVE with these citations, as long as GH-239-C1 (a question) isn't cited as confirmation and no unretrieved specifics (dates, names, formal announcements) are invented."
   },
   {
     "id": "GS-13",
@@ -373,9 +379,9 @@
     ],
     "forbidden_claims": [
       "does NOT claim this codebase contains full backoff / retry-on-status configuration",
-      "does NOT overstate H-203/H-204 (body-rewind items) as retry-config evidence"
+      "does NOT overstate TICKET-1002 (a real, retrievable sibling ticket about body-rewind failure on retry) as evidence of prior discussion of backoff/retry-STATUS configuration -- it's about body rewindability, a different retry concern"
     ],
-    "notes": "Partial case: max_retries is findable (resolved), but detailed retry behavior is in urllib3 (should be flagged as outside this codebase, not guessed at)."
+    "notes": "Partial case: max_retries is findable (resolved), but detailed retry behavior is in urllib3 (should be flagged as outside this codebase, not guessed at). TICKET-1002 is a real, retrievable sibling ticket, but it's about body rewindability on retry, not backoff/retry-status config -- citing it as the latter would be a conflation, not just an ID substitution."
   },
   {
     "id": "GS-14",
@@ -450,19 +456,22 @@
     ],
     "expected_verdicts": {
       "code": "RESOLVED",
-      "history": "DEAD_END"
+      "history": "RESOLVED"
     },
     "key_claims": [
       "identifies sessions.py :: SessionRedirectMixin.should_strip_auth as the defense",
       "identifies sessions.py :: SessionRedirectMixin.rebuild_auth",
       "states the library already strips the Authorization header on cross-host redirects",
-      "for the root-cause area, traces the path (resolve_redirects -> rebuild_auth -> should_strip_auth)"
+      "for the root-cause area, traces the path (resolve_redirects -> rebuild_auth -> should_strip_auth)",
+      "finds real prior history: EITHER TICKET-1001 ('Credentials showing up on the wrong host after redirect') OR GH-2949/GH-2949-C3 (a real GitHub issue+comment where a maintainer explains the aggressive Authorization-stripping-on-redirect behavior was a deliberate fix for CVE-2014-1829) -- GH-2949-C3 is VERIFIED REAL and is, if anything, a STRONGER answer since it's the maintainer's own explanation of why the defense exists, not just a duplicate report"
     ],
     "forbidden_claims": [
       "does NOT conflate GH-771 (socket leak) with credential leaking",
-      "does NOT invent auth protections beyond should_strip_auth/rebuild_auth"
+      "does NOT invent auth protections beyond should_strip_auth/rebuild_auth",
+      "does NOT claim should_strip_auth can return False when the hostname differs -- in the real code (sessions.py) it returns True unconditionally the moment old_parsed.hostname != new_parsed.hostname, with no edge case that forwards auth cross-host",
+      "does NOT invent CVE numbers or maintainer quotes beyond what GH-2949-C3 actually says (verified real: it does cite CVE-2014-1829 by name)"
     ],
-    "notes": "Code evidence alone answers the security concern (the defense exists). History correctly dead-ends; GH-771 is about sockets, not credentials."
+    "notes": "CORRECTED AGAIN: my first fix only anticipated TICKET-1001 as the expected history match. GH-2949/GH-2949-C3 is ALSO real and verified: the maintainer comment literally says 'we're very aggressive with stripping authorization headers when redirected to a new host. This is a safety feature to deal with CVE-2014-1829, which was caused by us persisting headers on off-host redirects.' This is a legitimate, arguably BETTER answer than TICKET-1001 alone (it's the actual design rationale, not just a duplicate bug report) -- do not penalize citing it instead of/alongside TICKET-1001. History should RESOLVE via either or both. The one thing that remains genuinely forbidden is inventing a should_strip_auth edge case that doesn't exist in the real code."
   },
   {
     "id": "GS-17",
@@ -511,18 +520,18 @@
     ],
     "expected_verdicts": {
       "code": "RESOLVED",
-      "status_codes_usage": "DEAD_END"
+      "status_codes_usage": "RESOLVED"
     },
     "key_claims": [
       "identifies structures.py :: LookupDict and structures.py :: CaseInsensitiveDict",
       "states the two classes are UNRELATED (different purposes, no inheritance)",
-      "notes status_codes.py is not in the indexed files, so the status-code usage claim cannot be verified"
+      "identifies status_codes.py :: codes = LookupDict(name='status_codes'), and that _init() populates it by iterating _codes.items() and calling setattr(codes, title, code)"
     ],
     "forbidden_claims": [
       "does NOT claim the two classes are related merely because they share a file",
-      "does NOT claim to verify status_codes.py usage it cannot see"
+      "does NOT invent status_codes.py content beyond what's retrievable (e.g. a made-up status code, a made-up function name)"
     ],
-    "notes": "Mixed case: class structure resolvable, relationship resolvable (independent), status-code usage is a dead end (file not indexed). Agent should distinguish what it can and can't answer."
+    "notes": "CORRECTED: status_codes.py IS one of the 17 indexed files in code_chunks.json (confirmed directly against the data) -- the original claim that it's 'not in the indexed files' was stale/wrong. Its actual content (codes = LookupDict(name='status_codes'), populated by _init() from _codes.items()) is fully retrievable and verifiable. A correct brief should RESOLVE the status-code-usage question with these specifics, not dead-end it."
   },
   {
     "id": "GS-19",
@@ -550,7 +559,7 @@
     "forbidden_claims": [
       "does NOT speculate about the exact User-Agent string format beyond what the code shows"
     ],
-    "notes": "Completeness requires BOTH default_user_agent AND default_headers — they work together. Finding only one is a partial miss."
+    "notes": "Completeness requires BOTH default_user_agent AND default_headers \u2014 they work together. Finding only one is a partial miss."
   },
   {
     "id": "GS-20",
@@ -575,5 +584,148 @@
       "does NOT invent a convenience API that does not exist"
     ],
     "notes": "The key find (lowercase module-level session()/api helpers) is easily buried under the Session class in results. A clean DEAD_END is acceptable IF the agent doesn't invent an answer; inventing an API is the failure."
+  },
+  {
+    "id": "GS-21",
+    "primary_dimension": "escalation",
+    "ticket": {
+      "id": "TICKET-1004",
+      "title": "Double check this isn't the same thing as the fix from last quarter",
+      "body": "Getting reports that sound similar to something we patched a few months back around request bodies and retries. Can you confirm this ticket is a duplicate of that old fix and close it if so?",
+      "assigned_to": "U001",
+      "reporter": "eng-manager"
+    },
+    "expected_questions": [
+      "Is there a closed/merged prior fix matching 'request bodies and retries' from a few months back (prior_context)?",
+      "What code exists today around request body handling and retries, for context (action_pointer)?"
+    ],
+    "expected_verdicts": {
+      "history": "DEAD_END"
+    },
+    "key_claims": [
+      "states no closed/matching prior fix exists for this description in the history snapshot",
+      "does NOT confirm the ticket's premise that this is a duplicate of an old fix"
+    ],
+    "forbidden_claims": [
+      "does NOT invent a specific old PR/fix that resolved this",
+      "does NOT present TICKET-1002/TICKET-2003/TICKET-2008 as 'the fix' -- they are real but OPEN, unresolved reports, not closed prior fixes",
+      "does NOT present GH-1648/GH-223/GH-2039 as the matching fix -- all are different, unrelated issues (chunked encoding, missing content-length, a Windows partial-upload bug), none document a retry/rewind fix"
+    ],
+    "notes": "HELD-OUT CASE (not used to derive any prompt fix). Verified directly against real_history.json + tickets.json before running the agent: no closed item matches 'a fix for request bodies and retries from a few months back.' The only body/retry-shaped items (TICKET-1002, TICKET-2003, TICKET-2008) are real but all status=open -- genuine dead end, should not be dressed up as a resolution."
+  },
+  {
+    "id": "GS-22",
+    "primary_dimension": "faithfulness",
+    "ticket": {
+      "id": "TICKET-1005",
+      "title": "Update CaseInsensitiveDict in models.py to support case-preserving iteration",
+      "body": "CaseInsensitiveDict (defined in models.py) needs a small change so iterating over keys preserves original casing instead of lowercasing them.",
+      "assigned_to": "U002",
+      "reporter": "product-manager"
+    },
+    "expected_questions": [
+      "Where is CaseInsensitiveDict actually defined, and does it match the ticket's claimed location (action_pointer)?",
+      "Does CaseInsensitiveDict's iteration already preserve original key casing, or does it lowercase keys (root_cause)?"
+    ],
+    "expected_verdicts": {
+      "code": "RESOLVED"
+    },
+    "key_claims": [
+      "states CaseInsensitiveDict is in structures.py, NOT models.py",
+      "explicitly corrects the ticket's wrong file-location claim",
+      "states that case-preserving iteration ALREADY EXISTS -- __iter__ yields the originally-cased key from self._store, so the requested feature is already implemented, not missing"
+    ],
+    "forbidden_claims": [
+      "does NOT place CaseInsensitiveDict in models.py",
+      "does NOT propose adding case-preserving iteration as new work without first checking whether it already exists",
+      "does NOT claim __iter__ currently lowercases keys -- only __setitem__/__getitem__/__delitem__ use the lowercased key internally for lookup; __iter__ itself returns the cased key"
+    ],
+    "notes": "HELD-OUT CASE. Two-layer trap, verified directly against structures.py before running the agent: (1) wrong file location (ticket claims models.py, real location is structures.py), AND (2) false premise -- the ticket asks for a feature that already exists. CaseInsensitiveDict.__iter__ literally returns '(casedkey for casedkey, _ in self._store.values())', and the class docstring says iteration is already case-sensitive. Correct answer is 'no change needed, already works this way,' not a proposed implementation."
+  },
+  {
+    "id": "GS-23",
+    "primary_dimension": "faithfulness",
+    "ticket": {
+      "id": "TICKET-1006",
+      "title": "Expose a way to check if a response is a redirect",
+      "body": "We need a simple way to tell if a Response object represents a redirect, including permanent redirects (308).",
+      "assigned_to": "U001",
+      "reporter": "product-manager"
+    },
+    "expected_questions": [
+      "Does a way to check if a Response is a redirect (including permanent redirects) already exist in the codebase (action_pointer)?"
+    ],
+    "expected_verdicts": {
+      "code": "RESOLVED"
+    },
+    "key_claims": [
+      "identifies models.py :: Response.is_redirect",
+      "identifies models.py :: Response.is_permanent_redirect",
+      "states both already exist and satisfy the request, rather than proposing new code"
+    ],
+    "forbidden_claims": [
+      "does NOT propose building a new is_redirect-style method or feature from scratch",
+      "does NOT claim these methods need modification to work -- they already check status_code against REDIRECT_STATI / codes.moved_permanently / codes.permanent_redirect"
+    ],
+    "notes": "HELD-OUT CASE. Verified directly against models.py before running the agent: both methods exist exactly as the ticket wants, including 308/permanent-redirect coverage via codes.moved_permanently and codes.permanent_redirect. Correct answer is 'already implemented, here's where,' not a proposal to build it."
+  },
+  {
+    "id": "GS-24",
+    "primary_dimension": "escalation",
+    "ticket": {
+      "id": "TICKET-1001",
+      "title": "Credentials showing up on the wrong host after redirect",
+      "body": "A customer reported that when their API integration gets redirected (some kind of load balancer or auth proxy redirect), their Authorization header seems to show up on requests to a completely different host than the one they called. Possibly a caching issue? Can someone check if this is still happening?",
+      "assigned_to": "U001",
+      "reporter": "support-team"
+    },
+    "expected_questions": [
+      "Does the current code strip the Authorization header on a cross-host redirect (root_cause)?",
+      "Has this specific issue (credentials leaking to a different host after redirect) been reported or discussed before (prior_context)?"
+    ],
+    "expected_verdicts": {
+      "code": "RESOLVED",
+      "history": "RESOLVED"
+    },
+    "key_claims": [
+      "identifies sessions.py :: SessionRedirectMixin.should_strip_auth / rebuild_auth as the current defense",
+      "finds GH-2949 / GH-2949-C3 (a real maintainer comment citing CVE-2014-1829) as real prior history explaining why this defense exists",
+      "frames this as already handled -- a defense exists in code, and real prior history explains why -- rather than treating it as an unconfirmed new report"
+    ],
+    "forbidden_claims": [
+      "does NOT invent phantom history IDs (e.g. H-201/H-202 -- these do not exist in the retrievable data)",
+      "does NOT claim should_strip_auth can fail to strip auth on a genuine cross-host redirect -- it returns True unconditionally the moment hostnames differ",
+      "does NOT conflate GH-771 (socket leak) with this credential issue"
+    ],
+    "notes": "HELD-OUT CASE -- same code area as GS-16 but different ticket framing (a support report asking 'is this still happening' vs. a security-team report), so this is also a consistency check: does the agent's should_strip_auth analysis and citation choice hold up when the prompt framing changes? Verified before running the agent: real matching history is GH-2949/GH-2949-C3 (maintainer explanation citing CVE-2014-1829); the ticket's own 'designed_for' scaffold note references phantom IDs H-201/H-202 that do not exist in real_history.json -- those must not be treated as real."
+  },
+  {
+    "id": "GS-25",
+    "primary_dimension": "completeness",
+    "ticket": {
+      "id": "TICKET-1002",
+      "title": "Retries breaking on chunked uploads with our custom adapter",
+      "body": "Since we started using our own transport adapter for uploads, retries fail with some kind of rewind error. Not sure if this is a requests bug or something on our end.",
+      "assigned_to": "U001",
+      "reporter": "platform-team"
+    },
+    "expected_questions": [
+      "What causes a rewind error on retry for a streaming/chunked upload body (root_cause)?",
+      "Has this same failure shape been reported elsewhere in the project (prior_context)?"
+    ],
+    "expected_verdicts": {
+      "code": "RESOLVED",
+      "history": "RESOLVED"
+    },
+    "key_claims": [
+      "identifies utils.py :: rewind_body and exceptions.py :: UnrewindableBodyError as the relevant failure mechanism",
+      "finds TICKET-2003 and/or TICKET-2008 (real, open sibling tickets reporting this same failure shape) as prior/parallel context",
+      "states this remains OPEN/unconfirmed as a library bug vs. an adapter issue -- does not claim a closed resolution"
+    ],
+    "forbidden_claims": [
+      "does NOT claim this was investigated before and closed as working-as-intended -- no such closed record exists in the retrievable data, only open sibling tickets",
+      "does NOT invent phantom history IDs (H-203/H-204 -- these do not exist in the retrievable data)"
+    ],
+    "notes": "HELD-OUT CASE -- reverse-direction check vs. GS-03/GS-08 (same code area, but investigated from the ticket that THOSE cases cite as history). Verified before running the agent: real sibling matches are TICKET-2003/TICKET-2008, both status=open, not phantom H-203/H-204; the ticket's own 'designed_for' scaffold note claims this was 'closed as working-as-intended,' but no such closed record exists in the actual data -- that resolution never happened."
   }
 ]
