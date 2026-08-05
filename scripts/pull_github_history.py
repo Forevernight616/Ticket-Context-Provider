@@ -34,9 +34,9 @@ REPO = "psf/requests"
 BASE = f"https://api.github.com/repos/{REPO}"
 OUT_PATH = DATA_DIR / "real_history.json"
 
-MAX_ISSUES = 40  # closed issues, sorted by most comments
-MAX_PRS = 20  # merged PRs, sorted by most recently updated
-MAX_COMMENTS = 3  # top N comments per issue/PR (keeps file size sane)
+MAX_ISSUES = 80  # closed issues, sorted by most comments
+MAX_PRS = 40  # merged PRs, sorted by most recently updated
+MAX_COMMENTS = 10  # top N comments per issue/PR (keeps file size sane)
 
 
 def api_get(url: str) -> dict | list:

@@ -124,13 +124,29 @@ def new_conversation(x_user_id: str = Header(default="U001", alias="X-User-Id"))
 
 
 @app.delete("/api/conversations/{conversation_id}")
-def delete_conversation(conversation_id: str):
+def delete_conversation(
+    conversation_id: str, x_user_id: str = Header(default="U001", alias="X-User-Id")
+):
+    # Ownership check -- without this, any known/guessed conversation_id can
+    # be deleted by any caller, regardless of who created it.
+    if not store._conversation_exists(conversation_id, x_user_id):
+        return {"ok": False, "error": "Conversation not found."}
     store.delete_conversation(conversation_id)
     return {"ok": True}
 
 
 @app.get("/api/history")
-def history(conversation_id: str = ""):
+def history(
+    conversation_id: str = "",
+    x_user_id: str = Header(default="U001", alias="X-User-Id"),
+):
+    # Ownership check -- conversations can contain ticket bodies and saved
+    # investigation briefs, some of which are sensitive (e.g. security
+    # findings); do not serve them to a caller who didn't create the thread.
+    if not conversation_id or not store._conversation_exists(
+        conversation_id, x_user_id
+    ):
+        return []
     return store.get_messages(conversation_id)
 
 

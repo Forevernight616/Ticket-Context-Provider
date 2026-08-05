@@ -414,11 +414,19 @@ class ADODataSource(DataSource):
         return self._local.get_ticket(ticket_id)
 
     def _match_user(self, ado_display_name: str) -> str:
-        """Match an ADO display name to a users.json ID."""
+        """Match an ADO display name to a users.json ID.
+
+        Fails CLOSED on no match: returns a sentinel that matches no real
+        user ID, rather than defaulting to a real account. Defaulting to a
+        real user (e.g. the maintainer) would silently hand them ownership
+        of a ticket they were never actually assigned -- only a maintainer
+        should be able to touch an unresolved-assignee ticket, via the
+        existing role bypass, not via a fake assignment match.
+        """
         for user in self._local.list_users():
             if ado_display_name and user["name"].lower() in ado_display_name.lower():
                 return user["id"]
-        return "U001"
+        return "UNASSIGNED"
 
     # Everything else goes straight to local
     def get_user(self, user_id):
