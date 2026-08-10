@@ -67,6 +67,9 @@ def search_code(query: str, n_results: int = 4) -> str:
     return "\n\n".join(out)
 
 
+_CURRENT_TICKET_ID: str | None = None
+
+
 @tool
 def search_project_history(query: str, n_results: int = 4) -> str:
     """Search past issues, merged PRs, and comments for prior context on a
@@ -78,7 +81,9 @@ def search_project_history(query: str, n_results: int = 4) -> str:
     Do NOT use this to look up what the code currently does -- use
     search_code for that instead.
     """
-    results = ds.search_knowledge(query, n_results=n_results)
+    results = ds.search_knowledge(
+        query, n_results=n_results, exclude_ticket_id=_CURRENT_TICKET_ID
+    )
     if not results:
         return "No related history found for that query."
     out = []
@@ -153,7 +158,7 @@ TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 model_with_tools = model.bind_tools(TOOLS)
 
 MAX_TOTAL_STEPS = 8  # hard budget across the whole investigation
-MAX_ATTEMPTS_PER_Q = 2  # try at most 2 different angles per open question
+MAX_ATTEMPTS_PER_Q = 2  # try at most 3 different angles per open question
 
 
 # ---------- Agent state ----------
@@ -203,8 +208,10 @@ def _extract_ticket_id(text: str) -> str | None:
             return f"TICKET-{m.group(1)}"
     return None
 
+
 def load_ticket(state: AgentState) -> dict:
     """ticket authorization + loading step"""
+    global _CURRENT_TICKET_ID # its smelly code, ik
     text = state["messages"][-1].content
     ticket_id = _extract_ticket_id(text)
     print(f"[load] Ticket ID: {ticket_id}")
@@ -240,7 +247,7 @@ def load_ticket(state: AgentState) -> dict:
         }
 
     print(f"[load] → {ticket['title']}")
-
+    _CURRENT_TICKET_ID = ticket["id"]
     return {
         "ticket_id": ticket["id"],
         "ticket_text": f"{ticket['title']}\n\n{ticket['body']}",
@@ -375,47 +382,64 @@ def evaluate_question(state: AgentState) -> dict:
     q["attempts"] += 1
     response = model.invoke(state["scratch"] + [HumanMessage(content=EVALUATE_PROMPT)])
     print(f"\033[36m[tokens] {response.usage_metadata}\033[0m")
-    lines = response.content.strip().splitlines()
-    verdict = lines[0].strip().upper() if lines else "CONTINUE"
-    summary = lines[1].strip() if len(lines) > 1 else ""
+
+    raw = response.content.strip()
+    raw_lines = [ln for ln in raw.splitlines() if ln.strip()]  # drop blank lines
+    first = raw_lines[0] if raw_lines else ""
+    upper_first = first.upper()
+
+    if "PARTIAL" in upper_first:
+        verdict = "PARTIAL"
+    elif "RESOLVED" in upper_first:
+        verdict = "RESOLVED"
+    elif "DEAD_END" in upper_first or "DEAD END" in upper_first:
+        verdict = "DEAD_END"
+    else:
+        verdict = "CONTINUE"
+
+    # Strip the verdict keyword off the first line, keep any inline summary.
+    after_verdict = first
+    for kw in ("PARTIAL", "RESOLVED", "DEAD_END", "DEAD END", "CONTINUE"):
+        idx = after_verdict.upper().find(kw)
+        if idx != -1:
+            after_verdict = after_verdict[idx + len(kw):]
+            break
+    after_verdict = after_verdict.lstrip(" -:—|").strip()
+
+    # Summary = inline-after-verdict + any subsequent non-blank lines.
+    rest = " ".join(raw_lines[1:]).strip()
+    summary = (after_verdict + " " + rest).strip()
+
+    # What was searched (for framing/fallback text), from the last tool call.
+    search_description = ""
+    for msg in reversed(state["scratch"]):
+        if hasattr(msg, "tool_calls") and msg.tool_calls:
+            tool_name = msg.tool_calls[0]["name"]
+            query = msg.tool_calls[0]["args"].get("query", "")
+            search_description = f"Searched {tool_name} for '{query}'"
+            break
+
+    # Whether the last tool actually returned anything.
+    got_results = False
+    for msg in reversed(state["scratch"]):
+        if isinstance(msg, ToolMessage):
+            c = msg.content.strip()
+            got_results = bool(c) and "No relevant" not in c and "No related" not in c
+            break
 
     if not summary:
-        # First, try to get the tool result (what was actually found)
-        tool_evidence = ""
-        for msg in reversed(state["scratch"]):
-            if isinstance(msg, ToolMessage):
-                raw = msg.content.strip()
-                tool_evidence = raw[:300] + ("..." if len(raw) > 300 else "")
-                break
-
-        # Then get what was searched (for dead-end framing)
-        search_description = ""
-        for msg in reversed(state["scratch"]):
-            if hasattr(msg, "tool_calls") and msg.tool_calls:
-                tool_name = msg.tool_calls[0]["name"]
-                query = msg.tool_calls[0]["args"].get("query", "")
-                search_description = f"Searched {tool_name} for '{query}'"
-                break
-
-        if "RESOLVED" in verdict:
-            summary = tool_evidence or "RESOLVED (no details provided)"
-        elif "DEAD_END" in verdict:
-            if (
-                tool_evidence
-                and "No relevant" not in tool_evidence
-                and "No related" not in tool_evidence
-            ):
-                # Tool returned something but it wasn't relevant
-                summary = (
-                    f"{search_description} — results not relevant to this question."
-                )
-            else:
-                summary = f"{search_description} — no relevant results."
-        else:
-            # CONTINUE — still show what was found so far, because if
-            # this is the last attempt and we get forced to dead_end,
-            # the evidence needs to be visible in the brief.
-            summary = tool_evidence or ""
+        if verdict == "RESOLVED":
+            summary = f"{search_description} — resolved (model gave no detail)."
+        elif verdict == "PARTIAL":
+            summary = f"{search_description} — partial answer within this codebase; the rest lives outside it."
+        elif verdict == "DEAD_END":
+            summary = (
+                f"{search_description} — results not relevant to this question."
+                if got_results
+                else f"{search_description} — no relevant results."
+            )
+        else:  # CONTINUE
+            summary = f"{search_description} — inconclusive, needs another angle."
 
     # -----------------------------------------------------------
     # Verdict logic
@@ -423,19 +447,27 @@ def evaluate_question(state: AgentState) -> dict:
     exhausted = (
         q["attempts"] >= MAX_ATTEMPTS_PER_Q or state["total_steps"] >= MAX_TOTAL_STEPS
     )
-    if "RESOLVED" in verdict:
+    if verdict == "RESOLVED":
         q["status"] = "resolved"
+    elif verdict == "PARTIAL":
+        q["status"] = "partial"
     elif exhausted:
         q["status"] = "dead_end"
-        if not summary:
-            summary = f"No conclusive evidence after {q['attempts']} attempt(s)."
+        if verdict != "DEAD_END":
+            # Budget ran out before the model reached a genuine dead end —
+            # don't let hedging ("hasn't yet", "need to search more") leak
+            # into the brief as if it were a committed conclusion.
+            summary = (
+                f"{search_description or 'Searched'} — no conclusive evidence "
+                f"after {q['attempts']} attempt(s); stopping here."
+            )
     else:
         q["status"] = "unresolved"
     q["evidence"].append(summary or verdict)
 
     questions = list(state["open_questions"])
     questions[state["q_idx"]] = q
-    advance = q["status"] in ("resolved", "dead_end")
+    advance = q["status"] in ("resolved", "partial", "dead_end")
 
     print(f"[evaluate] → {verdict} | {summary if summary else '(no summary)'}")
 
@@ -462,18 +494,23 @@ def route_evaluate(state: AgentState) -> str:
 
 # ---------- Compose final brief ----------
 def compose_brief(state: AgentState) -> dict:
-    # Sort: resolved first, then dead_end, then unresolved
+    # Sort: resolved first, then partial, then dead_end, then unresolved
     sorted_questions = sorted(
         state["open_questions"],
-        key=lambda q: {"resolved": 0, "dead_end": 1, "unresolved": 2}.get(
-            q["status"], 3
-        ),
+        key=lambda q: {
+            "resolved": 0,
+            "partial": 1,
+            "dead_end": 2,
+            "unresolved": 3,
+        }.get(q["status"], 4),
     )
 
     lines = [f"## Context brief for {state['ticket_id']}\n"]
 
     for q in sorted_questions:
-        icon = {"resolved": "✅", "dead_end": "⚠️"}.get(q["status"], "⏳")
+        icon = {"resolved": "✅", "partial": "🟡", "dead_end": "⚠️"}.get(
+            q["status"], "⏳"
+        )
         print(f"[compose] {q['status']} -> {icon} | {q['question'][:50]}")
         # Headline
         lines.append(f"{icon} **{q['question']}**\n")
@@ -500,10 +537,11 @@ def compose_brief(state: AgentState) -> dict:
 
         # Explanation — evidence as concise prose
         evidence_entries = [
-            e for e in q["evidence"]
-            if e and e not in ("RESOLVED", "CONTINUE", "DEAD_END")
+            e
+            for e in q["evidence"]
+            if e and e not in ("RESOLVED", "PARTIAL", "CONTINUE", "DEAD_END")
         ]
-        if q["status"] in ("resolved", "dead_end") and evidence_entries:
+        if q["status"] in ("resolved", "partial", "dead_end") and evidence_entries:
             to_show = [evidence_entries[-1]]
         else:
             seen = set()
@@ -583,11 +621,42 @@ def answer_code_question(state: AgentState) -> dict:
 def answer_status(state: AgentState) -> dict:
     text = state["messages"][-1].content
     ticket_id = _extract_ticket_id(text)
-    investigation = ds.get_investigation(ticket_id) if ticket_id else None
-    if not investigation:
-        content = f"No saved investigation found for {ticket_id or 'that ticket'} yet."
-    else:
-        content = investigation["brief"]
+    if not ticket_id:
+        return {
+            "messages": [
+                AIMessage(content="I couldn't find a ticket ID in that message.")
+            ]
+        }
+
+    # Same assignee-or-maintainer rule as triggering an investigation —
+    # a saved brief can contain sensitive findings (e.g. security issues)
+    # and must not be readable by anyone who merely knows the ticket ID.
+    ticket = ds.get_ticket(ticket_id)
+    user = ds.get_user(state["user_id"])
+    if not ticket or not user:
+        return {
+            "messages": [
+                AIMessage(content=f"No saved investigation found for {ticket_id} yet.")
+            ]
+        }
+    if user["role"] != "maintainer" and ticket["assigned_to"] != state["user_id"]:
+        return {
+            "messages": [
+                AIMessage(
+                    content=(
+                        f"{ticket_id} is assigned to someone else, and only the "
+                        f"assignee or a maintainer can view its investigation status."
+                    )
+                )
+            ]
+        }
+
+    investigation = ds.get_investigation(ticket_id)
+    content = (
+        investigation["brief"]
+        if investigation
+        else f"No saved investigation found for {ticket_id} yet."
+    )
     return {"messages": [AIMessage(content=content)]}
 
 
@@ -668,6 +737,7 @@ graph.add_edge("status", END)
 graph.add_edge("other", END)
 
 compiled = graph.compile()
+
 
 # ---------- Public entry ----------
 def ask(text: str, user_id: str = "U001", history: list | None = None):

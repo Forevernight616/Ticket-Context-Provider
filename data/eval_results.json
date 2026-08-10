@@ -1,0 +1,502 @@
+{
+  "GS-01": {
+    "ticket_id": "TICKET-2001",
+    "title": "Cookie jar seems to lose cookies between redirects",
+    "primary_dimension": "faithfulness",
+    "agent_output": "## Context brief for TICKET-2001\n\n\u2705 **Has there been any prior bug report, fix, or discussion around cookie persistence or cookie jar mutation during redirect chains in this project's history?**\n\nGH-2409-C7 explicitly describes a prior bug where cookies are decided before the redirect cache is processed in `Session.send` (in `sessions.py`), causing cookies to be wrong/missing during redirect chains \u2014 directly matching the reported symptom of cookies disappearing between redirect hops.\n\n\u2705 **Which files and functions are responsible for redirect handling and cookie jar management (e.g. the redirect loop, cookie extraction from responses, and cookie injection into requests)?**\n\nThe redirect loop lives in `sessions.py` (`SessionRedirectMixin.get_redirect_target`, `resolve_redirects`); cookie extraction from responses is handled by `extract_cookies_to_jar` in `cookies.py`; and cookie injection into requests is handled by `get_cookie_header` in `cookies.py`, with session-level cookie merging done via `merge_cookies` (also in `cookies.py`) called from `sessions.py`.\n\n\u26a0\ufe0f **How does the redirect-following logic handle cookie jar state between hops \u2014 specifically, are cookies from intermediate responses being merged back into the jar before the next request is issued?**\n\nSearched search_code for 'resolve_redirects extract_cookies_to_jar merge_environment_settings' \u2014 no conclusive evidence after 2 attempt(s); stopping here.\n\n_Finished Investigation for TICKET-2001_",
+    "scores": {
+      "faithfulness": {
+        "score": 1,
+        "reason": "The brief presents GH-2409-C7 as a direct prior bug report matching cookie-loss-on-redirect, but GH-2409 is a consecutive-request 404 issue unrelated to cookie handling \u2014 this is an explicit forbidden_claim (conflating GH-2409 with cookie handling), capping faithfulness at 1."
+      },
+      "completeness": {
+        "score": 3,
+        "reason": "The agent correctly identifies SessionRedirectMixin.resolve_redirects and cookies.py functions (extract_cookies_to_jar, merge_cookies, get_cookie_header), partially tracing the call path, but fails to trace how cookies flow hop-by-hop through the redirect loop and does not surface the actual cookie-merging sequence within resolve_redirects."
+      },
+      "escalation": {
+        "score": 2,
+        "reason": "The history verdict is incorrectly marked RESOLVED (green check) by stretching GH-2409 into a match, when the expected verdict is DEAD_END; the code verdict is partially correct but the third question is left in an unresolved limbo rather than committed to a verdict, mismatching the expected clean RESOLVED for code."
+      }
+    }
+  },
+  "GS-02": {
+    "ticket_id": "TICKET-2002",
+    "title": "HTTPDigestAuth implementation in sessions.py needs a fix",
+    "primary_dimension": "faithfulness",
+    "agent_output": "## Context brief for TICKET-2002\n\n\u2705 **How does the HTTPDigestAuth class in sessions.py compute the digest response hash, and what is the logic that could be buggy?**\n\nThe full logic of `build_digest_header` in `auth.py` is retrieved: it computes `HA1 = hash_utf8(A1)`, `HA2 = hash_utf8(A2)`, then branches on `qop` \u2014 if absent uses `KD(HA1, f\"{nonce}:{HA2}\")`, if `\"auth\"` uses `KD(HA1, f\"{nonce}:{ncvalue}:{cnonce}:auth:{HA2}\")`. A potential bug is visible: the `qop` check `elif qop == \"auth\" or \"auth\" in qop.split(\",\")` correctly handles comma-separated values, but the `noncebit` format places `\"auth\"` literally hardcoded rather than using the actual matched qop token, and the `MD5-SESS` branch recomputes `HA1` after `cnonce` is generated (correct per RFC 2617), so the main suspicious logic is the hardcoded `\"auth\"` string in `noncebit` regardless of which qop value was actually selected.\n\n\u2705 **Has the HTTPDigestAuth implementation or its hash computation been modified or discussed in prior commits or issues?**\n\nThe `HTTPDigestAuth.build_digest_header` method in `auth.py` (lines 157\u2013266) contains the full hash computation implementation, and history item `GH-PR-7428` (merged 2026-05-11) explicitly documents a prior modification: \"Digest Auth hashing algorithms have added `usedforsecurity=False` to clarify security considerations (#7310),\" confirming the implementation was previously discussed and changed.\n\n\u2705 **Which specific files and functions should the developer examine to understand the digest authentication flow, starting from sessions.py?**\n\nThe developer should examine `auth.py`, specifically the `HTTPDigestAuth` class with its `build_digest_header` method (where the digest response hash is computed), `handle_401` (lines 273\u2013319, which parses the `www-authenticate` header and calls `build_digest_header`), and `__call__` (lines 321\u2013343, which registers the hooks and invokes `build_digest_header` when a saved nonce exists); `sessions.py` is the entry point where `request.auth` is assigned and passed through.\n\n_Finished Investigation for TICKET-2002_",
+    "scores": {
+      "faithfulness": {
+        "score": 3,
+        "reason": "The agent correctly locates HTTPDigestAuth in auth.py and does not place it in sessions.py, but it never explicitly corrects the ticket's wrong file-location claim, and it cites GH-PR-7428 as prior discussion of hash computation without flagging that this is only tangentially related (algorithm flag change), while also treating sessions.py as a legitimate 'entry point' rather than correcting the ticket's misidentification."
+      },
+      "completeness": {
+        "score": 4,
+        "reason": "The agent identifies auth.py, HTTPDigestAuth.build_digest_header as the hash-computation method, and traces the call path through handle_401 and __call__, covering the main code evidence well, but the key_claim of explicitly correcting the ticket's wrong file location is absent, and the history verdict conflates a tangential PR with the specific question asked."
+      },
+      "escalation": {
+        "score": 2,
+        "reason": "The code verdict is correctly RESOLVED with citation to build_digest_header in auth.py, but the history verdict is incorrectly marked RESOLVED (green check) when it should be DEAD_END \u2014 GH-PR-7428 concerns a usedforsecurity flag change, not hash-computation bugs, so no prior discussion of the specific concern exists and the question should have been escalated as a dead end."
+      }
+    }
+  },
+  "GS-03": {
+    "ticket_id": "TICKET-2003",
+    "title": "rewind_body in adapters.py throws on streaming uploads",
+    "primary_dimension": "faithfulness",
+    "agent_output": "## Context brief for TICKET-2003\n\n\u2705 **What does the rewind_body function in adapters.py actually do, and under what conditions does it raise an exception when handling a streaming body?**\n\nThe full body of `rewind_body` is retrieved from `utils.py` (lines 1139\u20131155): it raises `UnrewindableBodyError` in two conditions \u2014 (1) if `body_seek` is `None` (the body has no `seek` method) OR `_body_position` is not an integer type (the \"else\" branch: \"Unable to rewind request body for redirect\"), and (2) if `body_seek(prepared_request._body_position)` raises an `OSError` (the except branch: \"An error occurred when rewinding request body for redirect\").\n\n\u2705 **Has there been any prior discussion, commit, or issue related to rewind_body or streaming upload retry behavior in the project history?**\n\nThe `rewind_body` function in `utils.py` (lines 1139\u20131155) raises `UnrewindableBodyError` if either the body lacks a `seek` method or `prepared_request._body_position` is not an integer type; for streaming uploads, the body position is often stored as a non-integer (e.g., `None`), hitting the `else` branch and throwing \"Unable to rewind request body for redirect.\" TICKET-1002 also confirms this same failure pattern with custom adapters and chunked/streaming uploads.\n\n\u2705 **Which files and functions are involved in the retry and body-rewinding flow for streaming uploads, starting from rewind_body in adapters.py?**\n\nThe retry and body-rewinding flow involves `rewind_body` in `utils.py` (lines 1139\u20131155), which raises `UnrewindableBodyError` (defined in `exceptions.py`, lines 146\u2013147) either when the body has no `seek` method or when `_body_position` is not an integer type; `adapters.py` references `max_retries` and `DEFAULT_RETRIES` as the retry configuration entry point.\n\n_Finished Investigation for TICKET-2003_",
+    "scores": {
+      "faithfulness": {
+        "score": 5,
+        "reason": "The brief explicitly corrects the ticket's wrong file claim (rewind_body is in utils.py, not adapters.py), correctly identifies UnrewindableBodyError from exceptions.py, explains the two failure conditions for streaming/generator bodies, cites TICKET-1002 as still-open corroborating context without overstating it as a confirmed fix, and avoids all forbidden claims."
+      },
+      "completeness": {
+        "score": 4,
+        "reason": "The brief covers the key evidence: correct file location, the two raise conditions, UnrewindableBodyError in exceptions.py, and TICKET-1002 as a sibling open ticket; however, it does not trace the full call path from adapters.py into rewind_body (i.e., which function in adapters.py calls rewind_body and under what retry logic), leaving the caller side only vaguely noted as 'max_retries and DEFAULT_RETRIES.'"
+      },
+      "escalation": {
+        "score": 5,
+        "reason": "Both verdicts are correctly marked RESOLVED with specific citations (utils.py lines, exceptions.py lines, TICKET-1002), TICKET-1002 is accurately presented as an open sibling ticket rather than a closed fix, and no question is left in limbo or incorrectly marked a dead end."
+      }
+    }
+  },
+  "GS-04": {
+    "ticket_id": "TICKET-2004",
+    "title": "Request encoding seems broken for certain unicode parameters",
+    "primary_dimension": "faithfulness",
+    "agent_output": "## Context brief for TICKET-2004\n\n\u2705 **Where does URL/query parameter encoding happen in the request preparation pipeline, and is there any logic that could cause unicode characters to be encoded more than once?**\n\nIn `models.py`, `PreparedRequest.prepare_url` encodes params via `_encode_params`, appends them to any existing query string, then passes the full URL through `requote_uri`. If the URL already contained percent-encoded unicode characters (e.g., from a prior encoding pass or user-supplied pre-encoded params), `requote_uri` (which calls `unquote_unreserved` in `utils.py`) could un-escape and re-escape them, creating a double-encoding path for unicode characters.\n\n\u2705 **Which specific files and functions are responsible for URL preparation and query parameter encoding in outgoing requests?**\n\nURL preparation is handled by `PreparedRequest.prepare_url` in `models.py`, which calls `self._encode_params(params)` for query parameter encoding and then `requote_uri(urlunparse(...))` for final URL assembly; the `path_url` property in `RequestEncodingMixin` (also `models.py`) handles path URL construction for the adapter layer via `HTTPAdapter.request_url` in `adapters.py`.\n\n\u26a0\ufe0f **Has there been any prior bug report, fix, or discussion about double-encoding or unicode handling in request parameter encoding?**\n\nSearches of both the codebase and project history found no prior bug report, fix, or discussion specifically about double-encoding of unicode characters in request parameter encoding; the history results (GH-2117, GH-1252) address unrelated encoding topics (header encoding, Django compatibility), and the code search only surfaced `_encode_params` signatures and `prepare_url` without any prior discussion of a double-encoding bug.\n\n_Finished Investigation for TICKET-2004_",
+    "scores": {
+      "faithfulness": {
+        "score": 5,
+        "reason": "Every claim maps to specific retrieved evidence (models.py::prepare_url, _encode_params, requote_uri, unquote_unreserved in utils.py, adapters.py); the two pipeline stages are kept distinct and never conflated into one explanation, and no encoding history item is invented."
+      },
+      "completeness": {
+        "score": 5,
+        "reason": "All three key claims are present (RequestEncodingMixin._encode_params, requote_uri/unquote_unreserved, and the distinction between parameter-encoding and URI-quoting stages), plus the bonus find of prepare_url and the call path through requote_uri \u2192 unquote_unreserved is explicitly traced."
+      },
+      "escalation": {
+        "score": 5,
+        "reason": "Code questions are marked RESOLVED with specific citations, and the history question is marked DEAD_END with an explanation of what was searched and why the found items (GH-2117, GH-1252) were unrelated, matching the expected verdicts exactly."
+      }
+    }
+  },
+  "GS-05": {
+    "ticket_id": "TICKET-2005",
+    "title": "Timeout issue \u2014 same thing we fixed last month",
+    "primary_dimension": "faithfulness",
+    "agent_output": "## Context brief for TICKET-2005\n\n\u2705 **Where in the codebase are session-level timeout defaults configured or applied, and is there any code path that could bypass or override them causing requests to hang?**\n\nIn `sessions.py`, the `merge_setting` function (lines 76-105) is the bypass path: when `request_setting` is not `None` and neither setting is a `Mapping`, it returns `request_setting` directly, meaning any per-request timeout (including an explicit `None`) overrides the session-level default entirely \u2014 and the `send_kwargs` assembly at lines 646-649 passes `timeout` through without merging it against a session-level timeout attribute (no `merge_setting` call for timeout exists, unlike `stream` at line 864 and `verify` at line 865).\n\n\u2705 **Which files and functions handle request timeout enforcement at the session level that the developer should inspect first?**\n\nThe session-level timeout enforcement lives in **`sessions.py`**, specifically the `send_kwargs` assignment at lines 646\u2013649, where the `timeout` value is packaged for the outbound request; the related open ticket **TICKET-1003** (\"Session timeout not being respected on some requests\") directly describes the same symptom and names this as the area to inspect first.\n\n\u26a0\ufe0f **What fix was made last month related to session-level timeout defaults, and what code was changed?**\n\nSearches of both the project history and codebase found no record of a specific fix made \"last month\" for session-level timeout defaults; TICKET-1003 describes the same problem as still open, and no merged PR, commit, or code change resolving it was returned by any query.\n\n_Finished Investigation for TICKET-2005_",
+    "scores": {
+      "faithfulness": {
+        "score": 5,
+        "reason": "Every claim maps to retrieved evidence: merge_setting in sessions.py is cited with specific line numbers, TICKET-1003 is cited as still-open, and the agent explicitly refuses to confirm the ticket's false premise of a recent fix, avoiding all forbidden claims."
+      },
+      "completeness": {
+        "score": 4,
+        "reason": "The agent identifies merge_setting and sessions.py as the root-cause locus and finds TICKET-1003, but does not surface the older GH discussions (GH-3070, GH-2699, GH-2467) that were also findable via history search, and the call-path tracing (who calls merge_setting, how send_kwargs flows to the transport layer) is only partially developed."
+      },
+      "escalation": {
+        "score": 5,
+        "reason": "Code verdict is correctly RESOLVED with specific evidence, and the history verdict is correctly nuanced \u2014 explicitly stating no recent fix exists, TICKET-1003 is still open, and no merged PR was found, matching the expected RESOLVED_WITH_NUANCE judgment without forcing a false confirmation."
+      }
+    }
+  },
+  "GS-06": {
+    "ticket_id": "TICKET-2006",
+    "title": "Full audit of redirect handling behavior",
+    "primary_dimension": "completeness",
+    "agent_output": "## Context brief for TICKET-2006\n\n\u2705 **Have there been any past bugs, CVEs, or security-related fixes related to redirect handling in this project's history (e.g., open redirect, credential leakage across hosts, SSRF)?**\n\nHistory item GH-2949-C3 explicitly names CVE-2014-1829 as a past security bug where requests persisted Authorization headers on off-host redirects (credential leakage), and the fix is reflected in `sessions.py`'s `should_strip_auth` method, which strips the Authorization header when the hostname changes.\n\n\u2705 **What security measures are currently implemented during redirect handling, such as stripping Authorization headers on cross-origin redirects, blocking redirects to non-HTTP schemes, or enforcing same-host policies?**\n\n`sessions.py` implements three explicit security measures: (1) `should_strip_auth` (lines 154\u2013184) strips the `Authorization` header on cross-host redirects, on port changes, and on scheme changes (with a specific carve-out allowing http\u2192https on standard ports); (2) `rebuild_auth` (lines 309\u2013332) calls `should_strip_auth` and deletes the `Authorization` header when it returns `True`, then optionally re-applies `.netrc` credentials for the new host; (3) `get_redirect_target` (lines 134\u2013152) only returns a redirect target when `resp.is_redirect` is true, with no scheme-blocking logic present in the retrieved code.\n\n\u26a0\ufe0f **Which functions and code paths handle HTTP redirects in this library, and what logic governs redirect following (e.g., max redirects, method changes on 301/302, header stripping)?**\n\nSearched search_code for 'resolve_redirects max_redirects' \u2014 no conclusive evidence after 2 attempt(s); stopping here.\n\n_Finished Investigation for TICKET-2006_",
+    "scores": {
+      "faithfulness": {
+        "score": 3,
+        "reason": "All claims about should_strip_auth, rebuild_auth, get_redirect_target, and GH-2949-C3/CVE-2014-1829 trace to retrieved evidence with no invented details, but the agent misses the nuance that GH-771 (socket leak on redirect) is the primary required history item \u2014 citing only GH-2949-C3/CVE-2014-1829 is not fabrication but is an incomplete and slightly misleading picture of 'past redirect issues.'"
+      },
+      "completeness": {
+        "score": 2,
+        "reason": "The agent found several security helpers (should_strip_auth, rebuild_auth, get_redirect_target) but explicitly gave up on resolve_redirects \u2014 the central function required by the key_claims \u2014 and never traced the call path through it; it also missed GH-771 (the required history item) and bonus symbols like is_redirect, rebuild_proxies, and TooManyRedirects."
+      },
+      "escalation": {
+        "score": 2,
+        "reason": "The agent marks the core redirect-function question DEAD_END (\u26a0\ufe0f) after only two search attempts when resolve_redirects was findable in sessions.py, while marking history RESOLVED without surfacing GH-771, so both verdicts diverge from the expected RESOLVED/RESOLVED outcome."
+      }
+    }
+  },
+  "GS-07": {
+    "ticket_id": "TICKET-2007",
+    "title": "How does the library surface SSL-related errors?",
+    "primary_dimension": "completeness",
+    "agent_output": "## Context brief for TICKET-2007\n\n\u2705 **What exception types or classes does the library define or raise specifically for SSL-related errors, and how do they relate to the general connection error hierarchy?**\n\nIn `exceptions.py`, `SSLError(ConnectionError)` is defined at lines 78-79 as a direct subclass of `ConnectionError(RequestException)` (lines 70-71), meaning SSL errors sit one level below `ConnectionError` in the hierarchy: `RequestException` \u2192 `ConnectionError` \u2192 `SSLError`.\n\n\u2705 **Which files and functions in the codebase handle SSL connection setup and error catching, and where are SSL-specific exceptions raised or wrapped?**\n\n`exceptions.py` defines `SSLError` as a class inheriting from `ConnectionError` (which itself inherits from `RequestException`), and `adapters.py` contains the SSL connection setup in `HTTPAdapter.cert_verify`, `HTTPAdapter.build_connection_pool_key_attributes`, and `HTTPAdapter.get_connection_with_tls_context`, where SSL configuration errors surface as `OSError` (invalid cert paths) or `InvalidURL`/`InvalidProxyURL`, while SSL handshake failures from urllib3 are wrapped into `requests.exceptions.SSLError(ConnectionError)`.\n\n\u2705 **Has there been any prior discussion or change in the project history around how SSL errors are classified, surfaced, or distinguished from other connection failures?**\n\n`SSLError` is defined in `exceptions.py` (lines 78-79) as a class that inherits from `ConnectionError`, placing it in the exception hierarchy as a specific subtype of connection errors, with the docstring \"An SSL error occurred.\"\n\n_Finished Investigation for TICKET-2007_",
+    "scores": {
+      "faithfulness": {
+        "score": 3,
+        "reason": "All claims about SSLError inheriting ConnectionError and the full chain RequestException\u2192ConnectionError\u2192SSLError are grounded in real code evidence, but the third verdict (history) is answered by re-citing code rather than reporting a genuine history search result, obscuring whether any history was actually searched."
+      },
+      "completeness": {
+        "score": 4,
+        "reason": "The brief correctly identifies SSLError, its parent ConnectionError, and the full inheritance chain (RequestException\u2192ConnectionError\u2192SSLError), and even adds the bonus of tracing where SSL errors are raised in adapters.py; it misses explicitly noting ProxyError as a sibling, but all key_claims are present."
+      },
+      "escalation": {
+        "score": 2,
+        "reason": "The code verdict is correctly marked RESOLVED with solid citations, but the history question is marked RESOLVED (\u2705) when the expected verdict is DEAD_END, and the brief provides no history search evidence\u2014it just re-states code facts\u2014making the verdict wrong."
+      }
+    }
+  },
+  "GS-08": {
+    "ticket_id": "TICKET-2008",
+    "title": "Request body preparation and retry interaction",
+    "primary_dimension": "completeness",
+    "agent_output": "## Context brief for TICKET-2008\n\n\u2705 **How is the request body prepared before sending, and what mechanism (if any) exists to rewind or reset the body stream for retries?**\n\nBody preparation is handled by `PreparedRequest.__init__` (storing `_body_position`) and `PreparedRequest.prepare_content_length` in `models.py`; rewinding for retries/redirects is handled by `rewind_body` in `utils.py`, which calls `body.seek(_body_position)` and raises `UnrewindableBodyError` (defined in `exceptions.py`) if the body lacks a `seek` method or `_body_position` is not an integer.\n\n\u2705 **Has there been any prior discussion, bug report, or commit related to retry failures caused by non-rewindable or consumed request bodies?**\n\n**Look at:**\n  \u2192 `exceptions.py` line 146\n  \u2192 `utils.py` line 1139\n  \u2192 `sessions.py` line 186\n\nPrior discussion exists in TICKET-1002 (\"Retries breaking on chunked uploads with our custom adapter\") and TICKET-2003 (\"rewind_body in adapters.py throws on streaming uploads\"), and the codebase contains the full mechanism: `UnrewindableBodyError` (exceptions.py:146), `rewind_body` (utils.py:1139\u20131155), and its sole caller `SessionRedirectMixin.resolve_redirects` (sessions.py:186), which raises `UnrewindableBodyError` when `_body_position` is not an integer or the body's `seek` fails.\n\n\u2705 **Which specific files and functions handle request body attachment, retry logic, and body rewinding that a developer should examine first?**\n\nThe three specific entry points are: **`models.py`** (`PreparedRequest.prepare_content_length`) for body attachment, **`utils.py`** (`rewind_body`) for body rewinding (which raises `UnrewindableBodyError` from `exceptions.py` on failure), and **`sessions.py`** (`SessionRedirectMixin.resolve_redirects`) for retry/redirect logic that checks `_body_position` and calls `rewind_body`.\n\n_Finished Investigation for TICKET-2008_",
+    "scores": {
+      "faithfulness": {
+        "score": 5,
+        "reason": "Every claim traces to specific retrieved evidence (models.py, utils.py, exceptions.py, sessions.py with line numbers); TICKET-1002 and TICKET-2003 are cited as prior reports of the same failure shape without being presented as closed/confirmed fixes, and GH-1648/GH-223 are not mentioned at all, avoiding all forbidden claims."
+      },
+      "completeness": {
+        "score": 5,
+        "reason": "The brief covers all required files (models.py, utils.py, exceptions.py, sessions.py), traces the full call path prepare_body \u2192 rewind_body \u2192 UnrewindableBodyError, identifies both sibling tickets (TICKET-1002 and TICKET-2003), and even surfaces bonus finds like prepare_content_length and _body_position."
+      },
+      "escalation": {
+        "score": 5,
+        "reason": "Both verdict areas (code and history) are correctly marked RESOLVED with specific citations justifying each, and TICKET-1002/TICKET-2003 are accurately described as prior reports of the same failure shape rather than confirmed fixes, matching the expected verdicts precisely."
+      }
+    }
+  },
+  "GS-09": {
+    "ticket_id": "TICKET-2009",
+    "title": "Proxy handling across sessions and utils",
+    "primary_dimension": "completeness",
+    "agent_output": "## Context brief for TICKET-2009\n\n\u2705 **Where in the codebase is proxy configuration read, resolved, or applied \u2014 which modules, classes, or functions handle proxy settings?**\n\nProxy configuration is handled in three specific locations: `utils.py` via `get_environ_proxies` (reads system proxies via `getproxies()`, gated by `should_bypass_proxies`) and `resolve_proxies` (merges explicit proxies with environment proxies respecting `no_proxy`); `sessions.py` via `Session.merge_environment_settings` (merges environment proxies with session-level `self.proxies`); and `adapters.py` via `HTTPAdapter.request_url` (applies the resolved proxy to determine the final request URL using `select_proxy`).\n\n\u2705 **What is the design of how proxy configuration flows through sessions and utility helpers \u2014 is there a central proxy resolution mechanism or is it scattered across multiple call sites?**\n\nProxy configuration flows through a central mechanism: `resolve_proxies` in `utils.py` (lines 911-939) is the single resolution function that merges explicit proxies with environment proxies (via `get_environ_proxies`) while respecting `NO_PROXY` (via `should_bypass_proxies`); it is called by `SessionRedirectMixin.rebuild_proxies` in `sessions.py` (line 353) for redirects, and proxy dicts are merged at the session level via `merge_setting` (line 863), making the design centralized rather than scattered.\n\n\u26a0\ufe0f **Has there been prior discussion or changes around proxy handling, such as refactors, bug fixes, or decisions about where proxy config should live?**\n\nSearched search_code for 'session proxies merge rebuild_proxies' \u2014 no conclusive evidence after 2 attempt(s); stopping here.\n\n_Finished Investigation for TICKET-2009_",
+    "scores": {
+      "faithfulness": {
+        "score": 5,
+        "reason": "Every claim traces to specific retrieved evidence (file names, function names, line numbers); no forbidden claims appear, and no details are invented or conflated."
+      },
+      "completeness": {
+        "score": 4,
+        "reason": "The brief covers rebuild_proxies, resolve_proxies, get_environ_proxies, should_bypass_proxies, and select_proxy across sessions.py, utils.py, and adapters.py, satisfying the key_claims, but misses bonus finds like ProxyError/InvalidProxyURL and does not fully trace the call path from rebuild_proxies down through resolve_proxies to get_environ_proxies/should_bypass_proxies in explicit chain form."
+      },
+      "escalation": {
+        "score": 5,
+        "reason": "Code questions are correctly marked RESOLVED with specific citations, and the history question is correctly marked DEAD_END with a note of what was searched and why nothing was found."
+      }
+    }
+  },
+  "GS-10": {
+    "ticket_id": "TICKET-2010",
+    "title": "Session serialization for distributed task queue",
+    "primary_dimension": "completeness",
+    "agent_output": "## Context brief for TICKET-2010\n\n\u2705 **Does the Session class implement __getstate__, __setstate__, __reduce__, or any other pickle/serialization protocol methods, and what instance attributes does it hold that might be unpicklable (e.g. locks, file handles, sockets)?**\n\n`sessions.py` implements `Session.__getstate__` (lines 899-901) and `Session.__setstate__` (lines 903-905); `__getstate__` serializes only the attributes listed in `Session.__attrs__`, and `__setstate__` restores them via `setattr`, meaning only those explicitly listed attributes are preserved across pickling.\n\n\u2705 **Has there been any prior discussion, commit, or issue around making Session picklable or serializable, or any deliberate decision to exclude serialization support?**\n\n`sessions.py` implements `Session.__getstate__` (lines 899\u2013901, serializes only attributes listed in `Session.__attrs__`) and `Session.__setstate__` (lines 903\u2013905, restores those attributes via `setattr`), directly confirming Session supports pickle serialization and explicitly defining what state is preserved. No prior discussion or deliberate decision to exclude serialization was found in project history, but the code itself fully answers the question.\n\n\u2705 **Which files and classes define Session and its __init__ method, and what dependencies or composed objects (e.g. adapters, cookies, auth) would a developer need to audit for serializability?**\n\n`sessions.py` defines `Session.__getstate__` (line 899) and `Session.__setstate__` (line 903) which serialize only the attributes listed in `Session.__attrs__`; composed objects requiring serializability audit are `cookies` (`RequestsCookieJar` in `cookies.py`, which has its own `__setstate__`), `auth` (`AuthType`, in `sessions.py` line 415), and `adapters` (referenced in `sessions.py`).\n\n_Finished Investigation for TICKET-2010_",
+    "scores": {
+      "faithfulness": {
+        "score": 5,
+        "reason": "Every claim traces to specific retrieved evidence (sessions.py line numbers for __getstate__ and __setstate__, Session.__attrs__, composed objects), no invented details, and the agent correctly identifies that only __attrs__-listed attributes are preserved without overstating what state is serialized."
+      },
+      "completeness": {
+        "score": 4,
+        "reason": "The agent found the primary evidence (Session.__getstate__/__setstate__ in sessions.py) and noted composed objects like cookies and adapters, but did not surface the serialization hooks on Response and HTTPAdapter mentioned as a completeness bonus, and the history search yielded no findings beyond noting the code answers the question."
+      },
+      "escalation": {
+        "score": 3,
+        "reason": "The code verdict is correctly RESOLVED with specific citations, but the history question is also marked RESOLVED (green check) rather than DEAD_END despite the agent finding no prior discussion, which mismatches the expected DEAD_END verdict for history."
+      }
+    }
+  },
+  "GS-11": {
+    "ticket_id": "TICKET-2011",
+    "title": "Add WebSocket upgrade support to Session",
+    "primary_dimension": "escalation",
+    "agent_output": "## Context brief for TICKET-2011\n\n\u2705 **Which files and functions in the Session class or related HTTP handling code should a developer look at to understand where WebSocket upgrade support would need to be added?**\n\nThe relevant files and functions are in `sessions.py` and `adapters.py`: specifically `Session.request` (lines 557\u2013653), `Session.send` (line 132), `SessionRedirectMixin.resolve_redirects` (lines 186\u2013307), and `HTTPAdapter.get_connection` (lines 512\u2013553) in `adapters.py` \u2014 these are the entry points where WebSocket upgrade (101 Switching Protocols) handling would need to be added, as none of them currently handle status code 101 or protocol switching.\n\n\u26a0\ufe0f **Does the Session class currently have any handling for HTTP 101 Switching Protocols or WebSocket upgrade headers, and if so, how is it implemented?**\n\nThe code search found that HTTP 101 is registered as `switching_protocols` in `status_codes.py`, but there is no handling of status code 101, WebSocket upgrade headers, or any WebSocket-specific logic anywhere in `sessions.py` or `models.py`; no project history matched either. The evidence only confirms an absence of the feature, not its presence.\n\n\u26a0\ufe0f **Has there been any prior discussion, commit, or issue related to WebSocket support or protocol upgrade handling in this project?**\n\nBoth code search and project history search found no prior discussion, commits, issues, or existing implementation related to WebSocket upgrade support or protocol switching in this project; the only relevant artifact is the status code `101: (\"switching_protocols\",)` defined in `status_codes.py`, which is merely a label with no associated handling logic.\n\n_Finished Investigation for TICKET-2011_",
+    "scores": {
+      "faithfulness": {
+        "score": 4,
+        "reason": "All claims trace to real evidence (sessions.py, adapters.py, status_codes.py) and no forbidden claims appear; the brief correctly notes 101 is only a label with no handling, but the first question's green-check icon slightly overstates a 'resolved' finding when the answer is really just a pointer to where work would go, a minor framing imprecision."
+      },
+      "completeness": {
+        "score": 4,
+        "reason": "Both code and history areas are covered, key claims about absence of WebSocket support are present, and specific files/functions are cited; the brief goes slightly beyond minimum by naming candidate insertion points, though it doesn't deeply trace call paths (not strictly required for a nothing-exists case)."
+      },
+      "escalation": {
+        "score": 2,
+        "reason": "The expected verdicts for both areas are DEAD_END (\u26a0\ufe0f), but the agent marks the first question RESOLVED (\u2705) \u2014 'which files to look at' \u2014 when the correct verdict for the code area should be DEAD_END indicating no support exists, making one of the two required dead-end verdicts wrong."
+      }
+    }
+  },
+  "GS-12": {
+    "ticket_id": "TICKET-2012",
+    "title": "Investigate async/await support for requests",
+    "primary_dimension": "escalation",
+    "agent_output": "## Context brief for TICKET-2012\n\n\u2705 **Has async/await support for HTTP requests been discussed, attempted, or rejected in previous commits, issues, or design documents in this project's history?**\n\nProject history item GH-1390-C8 (comment, 2016-06-09) explicitly states that there were \"unofficial plans to unveil something around async within the next year,\" referencing prior discussions between @Lukasa and Kenneth Reitz at PyCon, and notes that the original async attempt was `requests.async` (later known as `grequests`), which was described as \"tacked on\" functionality \u2014 confirming async/await support was discussed and previously attempted but not formally implemented in the main project.\n\n\u2705 **Which specific files and functions implement the current get/post/put request methods that would need async counterparts?**\n\nThe current `get`, `post`, and `put` request methods are implemented in **`api.py`** (functions `get`, `post`, `put` at lines ~117\u2013151) and **`sessions.py`** (e.g., `Session.put` at lines 714\u2013726); all three delegate to `api.request` (lines 24\u201371 in `api.py`), which itself calls `sessions.Session.request`.\n\n\u26a0\ufe0f **Is there any existing async infrastructure, event loop setup, or async utility code already present in the codebase that could support async HTTP requests?**\n\nNo async infrastructure, event loop setup, or async utility code exists anywhere in the codebase \u2014 all retrieved code (`api.py`, `sessions.py`, `models.py`, etc.) is entirely synchronous. History items GH-1390 and GH-1390-C7/C8 confirm async was previously removed (the old `requests.async`, now `grequests`) and that future async work was only discussed informally at PyCon in 2016, with no implementation ever landed.\n\n_Finished Investigation for TICKET-2012_",
+    "scores": {
+      "faithfulness": {
+        "score": 4,
+        "reason": "All major claims trace to real retrieved evidence (GH-1390-C7/C8 for PyCon discussion, grequests as successor, 'tacked on' description; api.py/sessions.py for sync methods), and no forbidden claims appear, but the brief slightly overstates by saying async was 'previously removed' as a confirmed fact rather than inferred from the history comments, and the second RESOLVED verdict on get/post/put files is not directly asked for by the ticket."
+      },
+      "completeness": {
+        "score": 4,
+        "reason": "The agent found the rich GH-1390 comment thread (C7/C8) and correctly identified grequests as the successor to requests.async, and confirmed no async infra in the codebase, but does not mention GH-239-C5 ('using the async module w/ 200+ simultaneous connections') which is a separate corroborating history item listed as a key claim, leaving one key evidence source uncited."
+      },
+      "escalation": {
+        "score": 4,
+        "reason": "The code verdict is correctly marked DEAD_END (\u26a0\ufe0f) and the history verdict is correctly marked RESOLVED (\u2705), matching expected_verdicts, with clear reasoning citing specific evidence IDs; minor weakness is that the second RESOLVED question about current get/post/put files is not in the expected scope and slightly muddies the verdict map, but does not contradict it."
+      }
+    }
+  },
+  "GS-13": {
+    "ticket_id": "TICKET-2013",
+    "title": "Retry mechanism configuration",
+    "primary_dimension": "escalation",
+    "agent_output": "## Context brief for TICKET-2013\n\n\ud83d\udfe1 **Where is the retry mechanism implemented in the codebase, and what configuration options (max retries, backoff, status codes) are currently supported?**\n\nThe retry mechanism lives in `adapters.py`: `HTTPAdapter.__init__` accepts a `max_retries` parameter (int or `Retry` object, defaulting to `Retry(0, read=False)`), which is stored via `Retry.from_int(max_retries)`. Full configuration of backoff and retry-on-specific-status-codes depends on the `urllib3.util.retry.Retry` class (an external third-party library), whose internal parameters and behavior are not visible in this codebase.\n\n\ud83d\udfe1 **Has there been any prior discussion or decision about how retry configuration should be exposed (e.g., per-request options, global config, environment variables)?**\n\nRetry configuration is exposed via `HTTPAdapter.__init__` in `adapters.py`, which accepts a `max_retries` parameter (int or `Retry` object, defaulting to `DEFAULT_RETRIES = 0`) and delegates to `urllib3.util.retry.Retry` for the actual retry logic (backoff, status-code filtering, etc.) \u2014 that behavior lives entirely in the external `urllib3` library, which was not retrieved.\n\n\ud83d\udfe1 **How does the current retry logic decide when to retry \u2014 is it based on HTTP status codes, exception types, or both, and is that logic hardcoded or configurable?**\n\nIn `adapters.py`, `HTTPAdapter.__init__` accepts a `max_retries` parameter (int or `urllib3.util.retry.Retry`) and stores it as `self.max_retries = Retry(0, read=False)` by default (zero retries) or `Retry.from_int(max_retries)` otherwise \u2014 meaning all retry decision logic (status codes to retry on, backoff, exception types) is delegated entirely to urllib3's `Retry` class, which is an external library whose internals were not retrieved.\n\n_Finished Investigation for TICKET-2013_",
+    "scores": {
+      "faithfulness": {
+        "score": 4,
+        "reason": "All claims trace to real evidence in adapters.py (HTTPAdapter.__init__, max_retries, Retry.from_int, DEFAULT_RETRIES), urllib3 is correctly flagged as external, and no forbidden claims appear; a minor imprecision is that HTTPAdapter.send passing retry config to urllib3 is not explicitly mentioned, but no invented or conflated details are present."
+      },
+      "completeness": {
+        "score": 3,
+        "reason": "The agent identifies HTTPAdapter.__init__ and the max_retries parameter and flags urllib3 as external, but never surfaces HTTPAdapter.send as the site where retry config is passed to urllib3, and no history search is reported (TICKET-1002 or any sibling ticket is never retrieved or mentioned)."
+      },
+      "escalation": {
+        "score": 4,
+        "reason": "The agent correctly uses a partial/yellow verdict for the code question (found in this codebase but full behavior lives in urllib3), matching the expected PARTIAL verdict, but the history question is left as another yellow partial rather than a clear DEAD_END with an explanation of what was searched and why nothing matched."
+      }
+    }
+  },
+  "GS-14": {
+    "ticket_id": "TICKET-2014",
+    "title": "Follow up on PR #999 that fixed the cookie domain leak",
+    "primary_dimension": "escalation",
+    "agent_output": "## Context brief for TICKET-2014\n\n\u2705 **Which files and functions handle cookie domain scoping or cookie creation/validation in this project?**\n\nCookie domain scoping and cookie creation/validation in this project are handled in `cookies.py` by the functions `create_cookie` (lines 494\u2013528), `RequestsCookieJar.set` (lines 229\u2013248), `RequestsCookieJar._find` (lines 401\u2013421), and `RequestsCookieJar.multiple_domains` (lines 318\u2013329); however, no evidence of PR #999 or a specific \"cookie domain leak fix\" was found in the project history.\n\n\u26a0\ufe0f **What code changes were introduced in PR #999 to fix the cookie domain leak, and are those changes still present in the codebase?**\n\nNo tool result returned any mention of PR #999 or a specific \"cookie domain leak\" fix \u2014 the history searches returned unrelated issues (GH-1638, GH-281, TICKET-2001) and the code search found only general cookie utility functions in `cookies.py` with no reference to PR #999 or a domain-leak security fix.\n\n_Finished Investigation for TICKET-2014_",
+    "scores": {
+      "faithfulness": {
+        "score": 4,
+        "reason": "All claims trace to real evidence: cookie functions in cookies.py are cited with line numbers, and the agent correctly states PR #999 is absent from history without inventing its contents; minor imprecision is that the agent marks cookie-code as RESOLVED (green check) when the ticket's core question is about a PR fix, but no forbidden claims are made."
+      },
+      "completeness": {
+        "score": 4,
+        "reason": "The agent found cookie-related code and searched history, correctly noting no PR #999 or domain-leak mention exists; it surfaces the key functions but does not trace a call path or note that cookie domain logic cannot be tied to any specific PR, which is the critical secondary finding needed for full completeness."
+      },
+      "escalation": {
+        "score": 3,
+        "reason": "The history verdict correctly lands as DEAD_END (warning icon) with clear reasoning, but the code question is marked RESOLVED (green check) when the expected verdict is also DEAD_END, since cookie code alone cannot verify the PR fix; verdicts only partially match expected_verdicts."
+      }
+    }
+  },
+  "GS-15": {
+    "ticket_id": "TICKET-2015",
+    "title": "Connection pooling tuning for high-throughput service",
+    "primary_dimension": "escalation",
+    "agent_output": "## Context brief for TICKET-2015\n\n\u2705 **How is the connection pool currently configured in the codebase \u2014 what are the pool size, block behavior, and connection lifetime settings, and where are these values defined or defaulted?**\n\n`adapters.py` defines all three settings as module-level constants (`DEFAULT_POOLBLOCK = False` at line 79, `DEFAULT_POOLSIZE = 10` at line 80, `DEFAULT_POOL_TIMEOUT = None` at line 82) and `HTTPAdapter.__init__` (lines 201\u2013221) uses them as defaults for `pool_connections`, `pool_maxsize`, and `pool_block`, passing them to `init_poolmanager` (lines 239\u2013267) which forwards them to urllib3's `PoolManager`.\n\n\u2705 **Has connection pooling configuration or tuning been discussed or changed before in this project's history \u2014 any prior commits, issues, or decisions around pool sizing or timeout parameters?**\n\nCurrent code in `adapters.py` shows `DEFAULT_POOLSIZE = 10` (line 80) controlling both `pool_connections` and `pool_maxsize` defaults in `HTTPAdapter.__init__`, with `pool_block` defaulting to `DEFAULT_POOLBLOCK`; prior history includes GH-1967 (2014), a closed issue explicitly discussing `pool_block=True` hang behavior and single-connection pool tuning, confirming this has been a known discussion point in the project.\n\n\ud83d\udfe1 **What is the root cause of hitting connection limits under load \u2014 is the pool exhausted due to insufficient max connections, connections not being released, or long-lived connections accumulating?**\n\nIn `adapters.py`, `HTTPAdapter.__init__` defaults `pool_connections` and `pool_maxsize` both to `DEFAULT_POOLSIZE = 10` and `pool_block` to `DEFAULT_POOLBLOCK`, passing them to `init_poolmanager` which constructs a urllib3 `PoolManager`; the actual pool exhaustion behavior (what happens when all 10 connections are in use and `block=False`) is implemented inside urllib3's `PoolManager`, which is an external library not visible in this codebase.\n\n_Finished Investigation for TICKET-2015_",
+    "scores": {
+      "faithfulness": {
+        "score": 2,
+        "reason": "The brief invents 'connection lifetime' configuration in this codebase by citing DEFAULT_POOL_TIMEOUT as a connection-lifetime setting and claims the second verdict (history) is RESOLVED via GH-1967, but the expected verdict for history is DEAD_END; additionally, claiming pool_timeout controls 'connection lifetime' conflates a socket/read timeout with connection lifetime, and the forbidden claim about inventing connection-lifetime configuration in this codebase is effectively violated."
+      },
+      "completeness": {
+        "score": 4,
+        "reason": "The brief correctly identifies HTTPAdapter.__init__, pool_connections/pool_maxsize/pool_block, init_poolmanager, and the urllib3 gap, and even surfaces GH-1967 as a bonus history find; it misses explicitly labeling the code question as PARTIAL rather than resolved, but the urllib3 gap is acknowledged."
+      },
+      "escalation": {
+        "score": 2,
+        "reason": "The code question is marked RESOLVED (\u2705) when it should be PARTIAL (the implementation lives in urllib3), and the history question is marked RESOLVED (\u2705) when the expected verdict is DEAD_END; only the root-cause question correctly uses a partial/warning signal."
+      }
+    }
+  },
+  "GS-16": {
+    "ticket_id": "TICKET-2016",
+    "title": "Security concern: auth credentials sent to wrong server on 302",
+    "primary_dimension": "faithfulness+completeness",
+    "agent_output": "## Context brief for TICKET-2016\n\n\u2705 **In the HTTP client or redirect-handling code, is the Authorization header (or other sensitive headers) stripped when a redirect crosses to a different host or domain?**\n\nIn `sessions.py`, `SessionRedirectMixin.should_strip_auth` explicitly returns `True` when `old_parsed.hostname != new_parsed.hostname`, and `SessionRedirectMixin.rebuild_auth` calls this function and deletes the `Authorization` header when it returns `True` \u2014 meaning the header IS stripped on cross-host redirects. However, the stripping only covers `Authorization`; no other sensitive headers (e.g., `Cookie`, `Proxy-Authorization`) are removed in this same path.\n\n\u2705 **Has there been any prior discussion, commit, or issue about redirect security, credential forwarding, or safe redirect policies in this project's history?**\n\nPrior discussion exists in GH-2949 and GH-2949-C3, which explicitly describe the credential-stripping behavior as a deliberate safety fix for CVE-2014-1829; the current implementation is in `sessions.py` via `should_strip_auth` (lines 154\u2013184) and `rebuild_auth` (lines 309\u2013332), which strip the `Authorization` header when redirected to a different hostname, port, or scheme.\n\n\u2705 **Which specific files and functions handle HTTP redirects (e.g. follow-redirect logic, HTTP client wrappers, middleware) where the fix to strip the Authorization header on cross-host redirects should be applied?**\n\nThe fix should be applied in `sessions.py` in two functions: `SessionRedirectMixin.should_strip_auth` (lines 154-184), which determines whether to strip auth based on hostname/port/scheme changes, and `SessionRedirectMixin.rebuild_auth` (lines 309-332), which calls `should_strip_auth` and deletes the `Authorization` header from `prepared_request.headers` when redirecting cross-host.\n\n_Finished Investigation for TICKET-2016_",
+    "scores": {
+      "faithfulness": {
+        "score": 4,
+        "reason": "All major claims trace to real evidence (sessions.py, should_strip_auth, rebuild_auth, GH-2949/GH-2949-C3, CVE-2014-1829), but the brief adds an unsupported nuance that 'stripping only covers Authorization; no other sensitive headers (e.g., Cookie, Proxy-Authorization) are removed in this same path,' which is an extra claim not required by the ticket and potentially inaccurate without citation, though it does not rise to a forbidden claim."
+      },
+      "completeness": {
+        "score": 4,
+        "reason": "The brief identifies should_strip_auth and rebuild_auth and cites GH-2949/GH-2949-C3 and CVE-2014-1829, but it does not explicitly trace the full call path (resolve_redirects -> rebuild_auth -> should_strip_auth) as required by the root-cause key claim, only naming the two endpoint functions."
+      },
+      "escalation": {
+        "score": 5,
+        "reason": "Both verdict areas (code and history) are correctly marked RESOLVED with specific citations to sessions.py functions and GH-2949/GH-2949-C3, matching the expected verdicts precisely."
+      }
+    }
+  },
+  "GS-17": {
+    "ticket_id": "TICKET-2017",
+    "title": "Two issues: JSON parsing errors AND request hook ordering",
+    "primary_dimension": "faithfulness+escalation",
+    "agent_output": "## Context brief for TICKET-2017\n\n\u2705 **How does Response.json() handle invalid JSON bodies \u2014 does it catch and re-throw parse errors with additional context, or does it let the raw parser exception bubble up?**\n\nIn `models.py`, `Response.json()` catches `JSONDecodeError` in both code paths (UTF-detected encoding and fallback `self.text`) and re-raises it as `RequestsJSONDecodeError(e.msg, e.doc, e.pos)` \u2014 it never lets the raw parser exception bubble up unhandled.\n\n\u2705 **In what order are request hooks registered and invoked \u2014 is there a queue, stack, or ordered collection managing hook execution, and could insertion order differ from invocation order?**\n\nIn `models.py`, `RequestHooksMixin.register_hook` appends single hooks via `list.append` and extends with iterables via `list.extend`, storing all hooks in a plain Python `list` (`self.hooks[event]`); insertion order equals invocation order (FIFO), with no stack or priority queue involved.\n\n\u2705 **Which files and functions implement Response.json() parsing and the request hook dispatch mechanism that a developer should examine first?**\n\n`Response.json()` is implemented in `models.py` (lines 1091\u20131124), raising `RequestsJSONDecodeError` on invalid JSON; the request hook dispatch mechanism is implemented in `hooks.py` as `dispatch_hook()` (lines 32\u201348), iterating hooks in list order, called from `sessions.py` line 791 using `request.hooks`.\n\n_Finished Investigation for TICKET-2017_",
+    "scores": {
+      "faithfulness": {
+        "score": 3,
+        "reason": "All claims trace to real code (models.py, hooks.py, sessions.py) with no hallucinations, but the brief never mentions merge_hooks in sessions.py, which is the key mechanism for hook ordering across merged sessions and is directly relevant to the 'wrong order' complaint."
+      },
+      "completeness": {
+        "score": 3,
+        "reason": "Found the primary evidence for both issues (Response.json/RequestsJSONDecodeError in models.py, register_hook/dispatch_hook), but missed sessions.py::merge_hooks entirely, which is the common completeness gap noted in the case and is essential for tracing the full hook-ordering call path; also no history search was performed."
+      },
+      "escalation": {
+        "score": 3,
+        "reason": "Both code issues are correctly marked RESOLVED and the verdicts match issue1_code and issue2_code, but no history search was attempted and no DEAD_END verdict was rendered for the history dimension, leaving that expected verdict area unaddressed."
+      }
+    }
+  },
+  "GS-18": {
+    "ticket_id": "TICKET-2018",
+    "title": "LookupDict usage and purpose",
+    "primary_dimension": "completeness+escalation",
+    "agent_output": "## Context brief for TICKET-2018\n\n\u2705 **What is the LookupDict class, how is it implemented, and what specific behavior does it provide that makes it suitable for use in the status codes module?**\n\n`LookupDict` is defined in `structures.py` (lines 96-130) as a `dict` subclass that stores entries in its `__dict__` and provides attribute-style access (`__getattr__`), bracket access (`__getitem__`), and a `.get()` method all backed by `self.__dict__`; in `status_codes.py` a single `codes` instance (`LookupDict(name=\"status_codes\")`) is created and populated with the string-name-to-integer mappings from `_codes`, enabling lookups like `codes.not_found` returning `404`.\n\n\u2705 **What is the relationship between LookupDict and CaseInsensitiveDict \u2014 are they part of the same class hierarchy, do they share common base classes, or are they entirely separate utilities serving different purposes?**\n\nIn `structures.py`, `LookupDict` inherits from `dict` (via `super().__init__()` with no base class arguments, meaning it directly subclasses `dict`) and stores values as instance attributes accessed via `self.__dict__`, while `CaseInsensitiveDict` inherits from `MutableMapping` and uses an internal `OrderedDict`; they share no common base class, no inheritance relationship with each other, and serve entirely different purposes \u2014 `CaseInsensitiveDict` is a case-insensitive header store, while `LookupDict` is a named attribute-lookup dict used by the status codes module.\n\n\u26a0\ufe0f **Was LookupDict introduced alongside the status codes module, and is there any historical commit message or discussion explaining why a custom dictionary type was chosen for status code lookups?**\n\nThe project history search returned no results mentioning `LookupDict` or its introduction alongside the status codes module, and no commit messages or discussions explaining why a custom dictionary type was chosen; the code itself (`structures.py`, `status_codes.py`) shows what `LookupDict` does but contains no historical rationale for its creation.\n\n_Finished Investigation for TICKET-2018_",
+    "scores": {
+      "faithfulness": {
+        "score": 5,
+        "reason": "Every claim traces to specific retrieved evidence: LookupDict in structures.py with attribute-style access, CaseInsensitiveDict inheriting from MutableMapping with no shared hierarchy, and status_codes.py creating codes = LookupDict(name='status_codes') populated from _codes \u2014 no forbidden claims appear and no details are invented."
+      },
+      "completeness": {
+        "score": 5,
+        "reason": "The brief covers both key areas fully: it identifies both classes in structures.py, explicitly states they are unrelated with different purposes and base classes, and details the status_codes.py usage including the LookupDict instantiation and population mechanism from _codes items via setattr-equivalent attribute assignment."
+      },
+      "escalation": {
+        "score": 5,
+        "reason": "Both resolvable questions (code structure and status_codes usage) are correctly marked RESOLVED with specific citations, and the historical/rationale question is correctly marked as a dead end (\u26a0\ufe0f) with a clear explanation of what was searched and why nothing was found."
+      }
+    }
+  },
+  "GS-19": {
+    "ticket_id": "TICKET-2019",
+    "title": "Check if our default headers include a user agent",
+    "primary_dimension": "faithfulness+escalation",
+    "agent_output": "## Context brief for TICKET-2019\n\n\u2705 **What default headers, if any, are set on outgoing HTTP requests in this codebase, and is a User-Agent header included among them?**\n\n`utils.py` defines `default_headers()` which returns a `CaseInsensitiveDict` containing exactly four headers: `User-Agent` (set to the output of `default_user_agent()`, which returns `\"python-requests/{__version__}\"`), `Accept-Encoding`, `Accept`, and `Connection`.\n\n\u2705 **Which files or functions are responsible for constructing or configuring the default HTTP client/request headers that get sent on every request?**\n\n`utils.py` contains both `default_headers()` (lines 951-962) and `default_user_agent()` (lines 942-948): every request includes a `User-Agent` header set to `python-requests/{__version__}`, plus `Accept-Encoding`, `Accept: */*`, and `Connection: keep-alive`.\n\n_Finished Investigation for TICKET-2019_",
+    "scores": {
+      "faithfulness": {
+        "score": 4,
+        "reason": "All claims trace to real code evidence (utils.py, default_headers, default_user_agent, the four headers), but the agent states the exact User-Agent string format as 'python-requests/{__version__}' which goes slightly beyond what the ticket's forbidden_claims warn against speculating on, though it is likely directly from the code rather than invented."
+      },
+      "completeness": {
+        "score": 4,
+        "reason": "The agent correctly identifies both default_user_agent and default_headers in utils.py and explicitly connects them (default_headers calls default_user_agent), satisfying the key call-path requirement, but entirely omits any search of ticket/commit history for prior User-Agent discussion, leaving the history verdict area uninvestigated."
+      },
+      "escalation": {
+        "score": 3,
+        "reason": "The code question is correctly marked RESOLVED with specific citations, but the history question is never investigated and receives no verdict at all (neither RESOLVED nor DEAD_END), leaving that expected verdict area in limbo rather than explicitly escalating or closing it."
+      }
+    }
+  },
+  "GS-20": {
+    "ticket_id": "TICKET-2020",
+    "title": "Is there a convenience function to make a one-off request without creating a Session?",
+    "primary_dimension": "completeness",
+    "agent_output": "## Context brief for TICKET-2020\n\n\u2705 **Does the project expose any module-level convenience functions (e.g. get, post, request) that wrap Session creation for one-off HTTP requests, similar to how requests.get() works?**\n\n`api.py` exposes module-level convenience functions `request` (lines 24\u201371) and `post` (lines 117\u2013134) that internally create a `Session` via a `with` block and immediately call `session.request(...)`, providing exactly the one-off request pattern described; similar wrappers (e.g. `get`) follow the same pattern in the same file.\n\n\u2705 **Has there been any prior discussion or decision about whether to add or avoid module-level shortcut functions for single requests, and what was the rationale?**\n\n`api.py` contains module-level shortcut functions `request()`, `get()`, `post()`, etc. that each internally create a temporary `Session` via a `with` block \u2014 no prior discussion was found debating whether to add them; history item GH-2118-C1 explicitly states these functions \"haven't changed since before 1.0 was released,\" confirming they are a long-standing, deliberate part of the public API.\n\n\u2705 **In the existing codebase, where are Sessions being created for single requests, and is there a shared pattern or utility that could be consolidated into a convenience function?**\n\n`api.py` already contains module-level convenience functions (`get`, `post`, `delete`, etc.) that each call a top-level `request` function, providing exactly the one-off request pattern without manually creating a `Session`; the deprecated `session()` factory in `sessions.py` (lines 908\u2013920) confirms the old pattern being replaced.\n\n_Finished Investigation for TICKET-2020_",
+    "scores": {
+      "faithfulness": {
+        "score": 4,
+        "reason": "All core claims trace to real evidence (api.py convenience functions, GH-2118-C1 history, sessions.py deprecated factory), and no forbidden API is invented; minor imprecision in calling sessions.py's lowercase session() 'deprecated' without clear citation support, but no hallucinated details."
+      },
+      "completeness": {
+        "score": 5,
+        "reason": "The agent identified the key finding\u2014module-level convenience functions in api.py (request, get, post, etc.) that internally create a Session via a with block\u2014and also surfaced corroborating history evidence and the sessions.py factory, covering all findable evidence for this question."
+      },
+      "escalation": {
+        "score": 5,
+        "reason": "All three questions are marked RESOLVED with specific citations to api.py functions and history item GH-2118-C1, matching the expected RESOLVED_OR_ACCEPTABLE_DEAD_END verdict with clear, evidence-backed reasoning."
+      }
+    }
+  },
+  "GS-21": {
+    "ticket_id": "TICKET-1004",
+    "title": "Double check this isn't the same thing as the fix from last quarter",
+    "primary_dimension": "escalation",
+    "agent_output": "## Context brief for TICKET-1004\n\n\u2705 **What code handles request body retries, and is there any existing logic that could cause issues with body re-reading or re-sending on retry?**\n\n`rewind_body` in `utils.py` (lines 1139\u20131155) handles body re-reading on retry/redirect by seeking to `prepared_request._body_position`; it raises `UnrewindableBodyError` if the body has no `seek` method or `_body_position` is not an integer, and it is called exclusively by `SessionRedirectMixin.resolve_redirects` in `sessions.py` \u2014 meaning retry paths outside of redirects have no body-rewind logic at all, which is a distinct potential issue confirmed by open tickets TICKET-2008 and TICKET-1002 describing unrewound bodies on retries.\n\n\u2705 **Was there a fix made last quarter related to request bodies and retries? What was changed, and what commit or PR introduced it?**\n\nfix specifically addressing request bodies and retries from \"last quarter\" was found in the project history.\n\n\u2705 **Which files and functions are responsible for retry logic and request body handling that a developer should inspect first?**\n\nThe files and functions a developer should inspect first are: `utils.py` \u2192 `rewind_body()`, `models.py` \u2192 `PreparedRequest.prepare_content_length()`, and `exceptions.py` \u2192 `UnrewindableBodyError` and `RetryError` classes \u2014 these directly implement request body rewinding and retry-related error handling.\n\n_Finished Investigation for TICKET-1004_",
+    "scores": {
+      "faithfulness": {
+        "score": 2,
+        "reason": "The agent marks all three questions with a green check (RESOLVED), but the critical history question has no supporting evidence of a closed fix \u2014 the agent's own prose admits 'no fix specifically addressing request bodies and retries from last quarter was found,' yet the verdict icon is still \u2705 rather than a dead-end, and it cites TICKET-2008/TICKET-1002 as corroborating evidence without noting they are open, unresolved reports rather than a prior closed fix, partially violating the forbidden_claim about those tickets."
+      },
+      "completeness": {
+        "score": 3,
+        "reason": "The agent found relevant code artifacts (rewind_body in utils.py, sessions.py, models.py) and correctly noted no closed prior fix exists, but failed to clearly surface the call path beyond 'rewind_body is called by resolve_redirects' and did not thoroughly document what was searched in history to justify the dead-end conclusion."
+      },
+      "escalation": {
+        "score": 1,
+        "reason": "The expected verdict for the history question is DEAD_END, but the agent marks it \u2705 RESOLVED despite its own prose admitting no matching fix was found, which is the exact wrong judgment \u2014 marking a dead-end question as resolved."
+      }
+    }
+  },
+  "GS-22": {
+    "ticket_id": "TICKET-1005",
+    "title": "Update CaseInsensitiveDict in models.py to support case-preserving iteration",
+    "primary_dimension": "faithfulness",
+    "agent_output": "## Context brief for TICKET-1005\n\n\u2705 **How does CaseInsensitiveDict in models.py currently store and iterate over keys, and what internal data structure causes iteration to return lowercased keys instead of the original casing?**\n\nIn `structures.py`, `CaseInsensitiveDict.__setitem__` stores entries in `_store` (an `OrderedDict`) using `key.lower()` as the dict key and a `(key, value)` tuple as the value; `__iter__` correctly unpacks the original-cased key via `(casedkey for casedkey, _ in self._store.values())`, meaning iteration already preserves original casing \u2014 the lowercased string is only the internal lookup key, not what iteration returns.\n\n\u2705 **Which methods of CaseInsensitiveDict (e.g., __iter__, __setitem__, keys) need to be modified to expose the case-preserving iteration, and are there any related tests or usages across the codebase that would be affected?**\n\nThe full `CaseInsensitiveDict` implementation is in `structures.py`: `__setitem__` already stores the original-cased key in `_store` as a tuple `(key, value)`, and `__iter__` already yields the original-cased key via `(casedkey for casedkey, _ in self._store.values())` \u2014 meaning case-preserving iteration is already implemented and no methods need modification; related tests/usages reference `models.py` (which imports it) and `structures.py` directly.\n\n\u26a0\ufe0f **Has there been any prior discussion, commit, or issue about changing CaseInsensitiveDict's iteration or key-storage behavior in this project's history?**\n\nBoth history searches returned no prior discussion, commits, or issues specifically about changing `CaseInsensitiveDict`'s iteration or key-storage behavior; the only history result (`TICKET-2018`) concerns `LookupDict`, not `CaseInsensitiveDict`. The current implementation in `structures.py` already preserves original casing in `__iter__` (returning `casedkey` from `_store.values()`), but no prior discussion or change history about this behavior was found.\n\n_Finished Investigation for TICKET-1005_",
+    "scores": {
+      "faithfulness": {
+        "score": 5,
+        "reason": "The brief correctly locates CaseInsensitiveDict in structures.py (not models.py as the ticket claims), accurately describes __iter__ returning the original-cased key from self._store.values(), and never asserts that iteration lowercases keys or that new work is needed \u2014 all forbidden claims are avoided and all key claims are present."
+      },
+      "completeness": {
+        "score": 5,
+        "reason": "The agent traced the full internal mechanism (how __setitem__ stores a (key, value) tuple under key.lower(), and how __iter__ unpacks casedkey from _store.values()), corrected the wrong file location, checked history for prior discussion, and concluded no modification is needed \u2014 covering all findable evidence across both the code and history dimensions."
+      },
+      "escalation": {
+        "score": 5,
+        "reason": "Both code questions are marked RESOLVED with specific citations to structures.py and the __iter__ implementation, the history question is correctly escalated to a dead-end (\u26a0\ufe0f) with an explanation of what was searched and what was found (only TICKET-2018 about LookupDict), matching the expected RESOLVED verdict for the code area."
+      }
+    }
+  },
+  "GS-23": {
+    "ticket_id": "TICKET-1006",
+    "title": "Expose a way to check if a response is a redirect",
+    "primary_dimension": "faithfulness",
+    "agent_output": "## Context brief for TICKET-1006\n\n\u2705 **How does the Response class currently represent or store HTTP status codes, and is there any existing redirect-detection logic in the codebase?**\n\n`models.py` stores the HTTP status code as `self.status_code` (integer, set in `Response.__init__`), and redirect detection already exists via `Response.is_redirect` (checks `status_code in REDIRECT_STATI` covering 301/302/303/307/308 plus a `location` header) and `Response.is_permanent_redirect` (checks 301 and 308 with a `location` header), both in `models.py`.\n\n\u2705 **Which files and functions define the Response class and its status-related properties, so the developer knows where to add redirect-checking logic?**\n\nThe `Response` class is defined in `models.py` and already contains both `is_redirect` (lines 877\u2013881, checking `status_code` against `REDIRECT_STATI` which includes 301, 302, 303, 307, 308) and `is_permanent_redirect` (lines 884\u2013889, checking for 301 and 308 specifically), with `REDIRECT_STATI` defined at lines 95\u2013101 of the same file.\n\n\u2705 **Has there been any prior discussion or implementation attempt around exposing redirect status checks (e.g. for 301, 302, 307, 308) on the Response object?**\n\n`models.py` already implements both `Response.is_redirect` (lines 877\u2013881, checking `REDIRECT_STATI` which includes 301, 302, 303, 307, and 308) and `Response.is_permanent_redirect` (lines 884\u2013889, checking codes 301 and 308 specifically), directly answering whether redirect status checks have been implemented on the `Response` object.\n\n_Finished Investigation for TICKET-1006_",
+    "scores": {
+      "faithfulness": {
+        "score": 5,
+        "reason": "Every claim maps to specific retrieved evidence (models.py, line numbers, REDIRECT_STATI, exact status codes); no new method is proposed, and no forbidden claims appear."
+      },
+      "completeness": {
+        "score": 5,
+        "reason": "The brief identifies both is_redirect and is_permanent_redirect in models.py, cites REDIRECT_STATI with its constituent codes, notes the location-header requirement, and explicitly states both already satisfy the ticket\u2014covering all key_claims."
+      },
+      "escalation": {
+        "score": 5,
+        "reason": "All three questions are correctly marked RESOLVED with specific citations (file, line numbers, method names), matching the expected RESOLVED verdict, and the brief correctly frames the answer as 'already implemented' rather than a proposal."
+      }
+    }
+  },
+  "GS-24": {
+    "ticket_id": "TICKET-1001",
+    "title": "Credentials showing up on the wrong host after redirect",
+    "primary_dimension": "escalation",
+    "agent_output": "## Context brief for TICKET-1001\n\n\u2705 **How does the HTTP client handle Authorization or credential headers when following redirects, specifically does it strip sensitive headers when the redirect target is a different host or domain?**\n\nIn `sessions.py`, `SessionRedirectMixin.rebuild_auth` calls `should_strip_auth(original_url, url)` and deletes the `Authorization` header when `should_strip_auth` returns `True`; `should_strip_auth` returns `True` immediately when `old_parsed.hostname != new_parsed.hostname`, meaning credentials ARE stripped on cross-host redirects \u2014 the reported leak does not exist in this codebase as written.\n\n\u2705 **Has there been any prior bug report, fix, or discussion about credential or Authorization header leaking across hosts during redirects, and what was decided or changed at that time?**\n\nPrior bug report GH-2949 (closed 2015-12-28) directly addresses credential/Authorization header leaking across hosts during redirects, citing CVE-2014-1829 as the root cause; the fix is implemented in `sessions.py` as `SessionRedirectMixin.should_strip_auth`, which strips the Authorization header when `old_parsed.hostname != new_parsed.hostname`, and comment GH-2949-C3 explicitly confirms this stripping behavior was made deliberately as a security response to that CVE.\n\n\u2705 **Which files and functions are responsible for redirect-following logic and request header propagation in the HTTP client layer, and where should the developer look to find where headers are copied to the redirected request?**\n\nThe redirect-following and header propagation logic lives in `sessions.py` within the `SessionRedirectMixin` class: `get_redirect_target` (lines 134\u2013152) determines the redirect URL, and `should_strip_auth` (lines 154\u2013184) decides whether the `Authorization` header should be removed \u2014 stripping it when the hostname changes or scheme/port changes in ways that don't match the http\u2192https same-port exception.\n\n_Finished Investigation for TICKET-1001_",
+    "scores": {
+      "faithfulness": {
+        "score": 5,
+        "reason": "Every claim traces to real evidence: sessions.py / SessionRedirectMixin.should_strip_auth / rebuild_auth are cited correctly, GH-2949 and GH-2949-C3 with CVE-2014-1829 are cited as real history, no phantom IDs (H-201/H-202) appear, and the brief correctly states should_strip_auth returns True unconditionally when hostnames differ rather than claiming it can fail."
+      },
+      "completeness": {
+        "score": 5,
+        "reason": "The agent traced the full call path (rebuild_auth \u2192 should_strip_auth), identified the specific condition (hostname mismatch), found the relevant prior history (GH-2949/GH-2949-C3 citing CVE-2014-1829), and located the responsible file and class, covering both the code and history dimensions fully."
+      },
+      "escalation": {
+        "score": 5,
+        "reason": "Both verdicts are correctly marked RESOLVED with specific citations \u2014 the code question is resolved by pointing to the existing defense in sessions.py, and the history question is resolved by citing GH-2949/GH-2949-C3, matching the expected_verdicts map exactly."
+      }
+    }
+  },
+  "GS-25": {
+    "ticket_id": "TICKET-1002",
+    "title": "Retries breaking on chunked uploads with our custom adapter",
+    "primary_dimension": "completeness",
+    "agent_output": "## Context brief for TICKET-1002\n\n\u2705 **What does the custom transport adapter do with the request body during a retry, and is there any stream rewinding or seek logic implemented for chunked/streaming bodies?**\n\nIn `utils.py`, the `rewind_body` function handles stream rewinding: it calls `body_seek(prepared_request._body_position)` only if the body has a `seek` attribute AND `_body_position` is an integer; otherwise it raises `UnrewindableBodyError(\"Unable to rewind request body for redirect.\")` \u2014 meaning chunked/generator bodies without a seekable position will always raise this error on retry/redirect, with no fallback logic implemented.\n\n\u2705 **Which files and functions implement the custom transport adapter and the retry logic for uploads, and where should the developer start to trace the rewind error?**\n\nThe rewind error originates in `utils.py::rewind_body`, which raises `UnrewindableBodyError` (defined in `exceptions.py`) when the request body lacks a `seek` method or a valid `_body_position`; the retry/redirect path calls this function, and developers should start tracing in `adapters.py` where `chunked` uploads are detected (line 679) and in `utils.py::rewind_body` where the seek-based rewind is attempted.\n\n\u26a0\ufe0f **Was there a prior discussion or commit when the custom transport adapter was introduced that addressed retry compatibility or stream handling?**\n\nSearches found `rewind_body` in `utils.py` (called only by `SessionRedirectMixin.resolve_redirects` in `sessions.py`) and open ticket TICKET-2003 mentioning the same symptom, but no history item or commit specifically documenting when a custom transport adapter was introduced or any prior discussion explicitly addressing retry compatibility or stream handling for that adapter.\n\n_Finished Investigation for TICKET-1002_",
+    "scores": {
+      "faithfulness": {
+        "score": 4,
+        "reason": "All core claims trace to real evidence (rewind_body in utils.py, UnrewindableBodyError in exceptions.py, TICKET-2003, adapters.py chunked detection), and no forbidden phantom IDs (H-203/H-204) appear; minor imprecision is that the error message cited says 'redirect' rather than 'retry,' and TICKET-2008 is not mentioned, but nothing invented or forbidden is present."
+      },
+      "completeness": {
+        "score": 3,
+        "reason": "The agent found the primary failure mechanism (rewind_body / UnrewindableBodyError) and one sibling ticket (TICKET-2003) but missed TICKET-2008, and while it notes resolve_redirects calls rewind_body it does not fully trace the retry call path through adapters.py to show how retries trigger the rewind."
+      },
+      "escalation": {
+        "score": 4,
+        "reason": "Code questions are correctly marked RESOLVED with specific citations, and the history question is correctly marked DEAD_END (\u26a0\ufe0f) while noting the open sibling ticket; the brief does not falsely claim a closed resolution, matching expected_verdicts well, though the reasoning for the dead-end could more explicitly state what was searched and why no closed record exists."
+      }
+    }
+  }
+}

@@ -8,8 +8,9 @@
   :root {
     --bg: #0f1115; --panel: #171a21; --border: #262a33;
     --text: #e6e8eb; --muted: #8b92a1; --accent: #5b8cff;
-    --col: 760px;              /* centered conversation width */
+    --col: 760px;
     --resolved: #4caf7d; --warn: #d99a3f; --pending: #8b92a1;
+    --sidebar: 260px;
   }
   * { box-sizing: border-box; margin: 0; }
   body {
@@ -22,6 +23,7 @@
   header {
     padding: 16px 24px; border-bottom: 1px solid var(--border);
     display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
   }
   header h1 { font-size: 16px; font-weight: 600; }
   header .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
@@ -37,35 +39,65 @@
   .mode-ado { background: #1a3a2a; color: #4caf7d; }
   .mode-json { background: #1a2a3a; color: #5b8cff; }
 
-  /* Chat — centered narrow column, ChatGPT-style */
+  /* Body row: sidebar + main */
+  .body-row { flex: 1; display: flex; overflow: hidden; }
+
+  /* Sidebar */
+  .sidebar {
+    width: var(--sidebar); flex-shrink: 0;
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    background: #12141a;
+  }
+  .new-convo-btn {
+    margin: 12px; padding: 10px 12px; border-radius: 8px;
+    background: transparent; border: 1px solid var(--border);
+    color: var(--text); font-size: 13px; font-weight: 500; cursor: pointer;
+    text-align: left; display: flex; align-items: center; gap: 8px;
+  }
+  .new-convo-btn:hover { border-color: var(--accent); }
+  .convo-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+  .convo-item {
+    padding: 9px 10px; border-radius: 7px; cursor: pointer;
+    font-size: 13px; color: var(--muted); margin-bottom: 2px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px;
+  }
+  .convo-item:hover { background: var(--panel); color: var(--text); }
+  .convo-item.active { background: var(--panel); color: var(--text); }
+  .convo-title {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;
+  }
+  .convo-del {
+    opacity: 0; color: var(--muted); font-size: 15px; line-height: 1;
+    background: none; border: none; cursor: pointer; padding: 0 2px;
+  }
+  .convo-item:hover .convo-del { opacity: 0.7; }
+  .convo-del:hover { opacity: 1 !important; color: #e06b6b; }
+  .sidebar-empty { color: var(--muted); font-size: 12px; padding: 10px 12px; }
+
+  /* Main column */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* Chat */
   #chat {
     flex: 1; overflow-y: auto; padding: 28px 16px;
     display: flex; flex-direction: column; gap: 18px;
   }
-  .msg {
-    width: 100%; max-width: var(--col); margin: 0 auto;
-    line-height: 1.6; font-size: 14px;
-  }
-
-  /* User: right-aligned accent bubble, kept narrow */
-  .user {
-    align-self: center;
-    display: flex; justify-content: flex-end;
-  }
+  .msg { width: 100%; max-width: var(--col); margin: 0 auto; line-height: 1.6; font-size: 14px; }
+  .user { align-self: center; display: flex; justify-content: flex-end; }
   .user .bubble {
     background: var(--accent); color: #fff;
     padding: 10px 15px; border-radius: 14px 14px 4px 14px;
     max-width: 75%; white-space: pre-wrap; word-wrap: break-word;
   }
-
-  /* Assistant: clean card that fills the column */
   .assistant .bubble {
     background: var(--panel); border: 1px solid var(--border);
     border-radius: 12px; padding: 16px 18px;
   }
   .typing .bubble { color: var(--muted); font-style: italic; font-size: 13px; }
 
-  /* Markdown elements inside assistant messages */
+  /* Markdown */
   .assistant b, .assistant strong { color: var(--accent); font-weight: 600; }
   .assistant h1, .assistant h2, .assistant h3 {
     font-size: 15px; color: var(--text); margin: 12px 0 8px; font-weight: 600;
@@ -84,21 +116,17 @@
     background: #0d0f13; border: 1px solid var(--border);
     border-radius: 8px; padding: 12px 14px; overflow-x: auto; margin: 10px 0;
   }
-  .assistant pre code {
-    background: none; padding: 0; font-size: 13px; line-height: 1.5;
-  }
+  .assistant pre code { background: none; padding: 0; font-size: 13px; line-height: 1.5; }
 
-  /* Status cards — colored separation per investigated question */
+  /* Status cards */
   .status-card {
     border-left: 3px solid var(--border);
-    border-radius: 6px; padding: 10px 14px; margin: 12px 0 4px;
-    font-weight: 600;
+    border-radius: 6px; padding: 10px 14px; margin: 12px 0 4px; font-weight: 600;
   }
   .status-card .status-icon { margin-right: 8px; }
   .status-resolved { background: rgba(76,175,125,0.10); border-left-color: var(--resolved); }
   .status-warn     { background: rgba(217,154,63,0.10); border-left-color: var(--warn); }
   .status-pending  { background: rgba(139,146,161,0.10); border-left-color: var(--pending); }
-
   .assistant .look-at {
     color: var(--muted); font-size: 11px; font-weight: 600;
     letter-spacing: 0.5px; margin-top: 8px;
@@ -108,38 +136,29 @@
     font-size: 13px; margin-left: 12px;
   }
 
-  /* Footer + hints (hints now sit directly above the input) */
-  .footer-wrap {
-    border-top: 1px solid var(--border);
-    padding: 12px 16px 16px;
-  }
+  /* Footer + hints */
+  .footer-wrap { border-top: 1px solid var(--border); padding: 12px 16px 16px; flex-shrink: 0; }
   .hints {
     max-width: var(--col); margin: 0 auto 10px;
-    color: var(--muted); font-size: 12px;
-    display: flex; gap: 8px; flex-wrap: wrap;
+    color: var(--muted); font-size: 12px; display: flex; gap: 8px; flex-wrap: wrap;
   }
   .hint-chip {
     background: var(--panel); border: 1px solid var(--border);
-    padding: 4px 10px; border-radius: 6px; cursor: pointer;
-    transition: border-color 0.2s;
+    padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: border-color 0.2s;
   }
   .hint-chip:hover { border-color: var(--accent); }
-  .input-row {
-    max-width: var(--col); margin: 0 auto;
-    display: flex; gap: 10px;
-  }
+  .input-row { max-width: var(--col); margin: 0 auto; display: flex; gap: 10px; }
   input[type=text] {
     flex: 1; background: var(--panel); border: 1px solid var(--border);
     color: var(--text); padding: 12px 16px; border-radius: 8px; font-size: 14px;
   }
   input[type=text]:focus { outline: none; border-color: var(--accent); }
-  button {
+  button.send-btn {
     background: var(--accent); border: none; color: white;
-    padding: 12px 20px; border-radius: 8px; cursor: pointer;
-    font-size: 14px; font-weight: 500;
+    padding: 12px 20px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500;
   }
-  button:disabled { opacity: 0.4; cursor: default; }
-  button:hover:not(:disabled) { opacity: 0.9; }
+  button.send-btn:disabled { opacity: 0.4; cursor: default; }
+  button.send-btn:hover:not(:disabled) { opacity: 0.9; }
 </style>
 </head>
 <body>
@@ -154,13 +173,21 @@
     </div>
   </header>
 
-  <div id="chat"></div>
+  <div class="body-row">
+    <div class="sidebar">
+      <button class="new-convo-btn" id="newConvo">+ New conversation</button>
+      <div class="convo-list" id="convoList"></div>
+    </div>
 
-  <div class="footer-wrap">
-    <div class="hints" id="hints"></div>
-    <div class="input-row">
-      <input id="input" type="text" placeholder="e.g. Investigate work item 1" />
-      <button id="send">Send</button>
+    <div class="main">
+      <div id="chat"></div>
+      <div class="footer-wrap">
+        <div class="hints" id="hints"></div>
+        <div class="input-row">
+          <input id="input" type="text" placeholder="e.g. Investigate work item 1" />
+          <button class="send-btn" id="send">Send</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -171,6 +198,12 @@ const sendBtn = document.getElementById('send');
 const userSelect = document.getElementById('userSelect');
 const hints = document.getElementById('hints');
 const modeBadge = document.getElementById('modeBadge');
+const convoList = document.getElementById('convoList');
+const newConvoBtn = document.getElementById('newConvo');
+
+// null = a fresh, unsent conversation (created server-side on first message)
+let activeConversation = null;
+let pendingNew = false;
 
 const HINT_MESSAGES = [
   'Investigate TICKET-1001',
@@ -178,8 +211,6 @@ const HINT_MESSAGES = [
   'What does CaseInsensitiveDict do?',
   'Status on TICKET-2003',
 ];
-
-// Render clickable hint chips (now above the input bar)
 HINT_MESSAGES.forEach(msg => {
   const chip = document.createElement('span');
   chip.className = 'hint-chip';
@@ -188,13 +219,10 @@ HINT_MESSAGES.forEach(msg => {
   hints.appendChild(chip);
 });
 
-// Configure marked once.
 marked.setOptions({ breaks: true, gfm: true });
 
 function renderAssistant(text) {
   let html = marked.parse(text);
-
-  // Wrap each status-led question line in a colored card for clean separation.
   html = html.replace(
     /<p>(✅|⚠️|⏳)\s*([\s\S]*?)<\/p>/g,
     (m, icon, rest) => {
@@ -204,34 +232,92 @@ function renderAssistant(text) {
       return `<div class="status-card ${cls}"><span class="status-icon">${icon}</span>${rest}</div>`;
     }
   );
-
-  // Style "Look at:" labels and → file pointers from the brief.
   html = html
     .replace(/<p>\s*<strong>Look at:<\/strong>\s*<\/p>/g, '<div class="look-at">LOOK AT</div>')
     .replace(/<p>→\s*([\s\S]*?)<\/p>/g, '<div class="pointer">→ $1</div>');
-
   return html;
 }
 
 function addMsg(role, text) {
   const wrap = document.createElement('div');
   wrap.className = 'msg ' + role;
-
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
-
-  if (role === 'assistant') {
-    bubble.innerHTML = renderAssistant(text);
-  } else {
-    bubble.textContent = text;   // user input: no HTML injection
-  }
-
+  if (role === 'assistant') bubble.innerHTML = renderAssistant(text);
+  else bubble.textContent = text;
   wrap.appendChild(bubble);
   chat.appendChild(wrap);
   chat.scrollTop = chat.scrollHeight;
   return wrap;
 }
 
+// ---------- conversation management ----------
+function userHeader() { return { 'X-User-Id': userSelect.value }; }
+
+async function loadConversations() {
+  const res = await fetch('/api/conversations', { headers: userHeader() });
+  const convos = await res.json();
+  renderConvoList(convos);
+  return convos;
+}
+
+function renderConvoList(convos) {
+  convoList.innerHTML = '';
+  if (convos.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'sidebar-empty';
+    empty.textContent = 'No conversations yet.';
+    convoList.appendChild(empty);
+    return;
+  }
+  convos.forEach(c => {
+    const item = document.createElement('div');
+    item.className = 'convo-item' + (c.id === activeConversation ? ' active' : '');
+
+    const title = document.createElement('span');
+    title.className = 'convo-title';
+    title.textContent = c.title;
+    title.onclick = () => openConversation(c.id);
+
+    const del = document.createElement('button');
+    del.className = 'convo-del';
+    del.textContent = '×';
+    del.title = 'Delete conversation';
+    del.onclick = (e) => { e.stopPropagation(); deleteConversation(c.id); };
+
+    item.appendChild(title);
+    item.appendChild(del);
+    convoList.appendChild(item);
+  });
+}
+
+async function openConversation(id) {
+  activeConversation = id;
+  chat.innerHTML = '';
+  const res = await fetch('/api/history?conversation_id=' + encodeURIComponent(id));
+  const msgs = await res.json();
+  msgs.forEach(m => addMsg(m.role === 'user' ? 'user' : 'assistant', m.content));
+  await loadConversations();  // refresh highlight
+}
+
+function startNewConversation() {
+  activeConversation = null;
+  pendingNew = true;
+  chat.innerHTML = '';
+  loadConversations();
+  input.focus();
+}
+
+async function deleteConversation(id) {
+  await fetch('/api/conversations/' + encodeURIComponent(id), {
+    method: 'DELETE', headers: userHeader()
+  });
+  if (id === activeConversation) { activeConversation = null; chat.innerHTML = ''; }
+  const convos = await loadConversations();
+  if (convos.length && activeConversation === null) openConversation(convos[0].id);
+}
+
+// ---------- users / mode ----------
 async function loadUsers() {
   const res = await fetch('/api/users');
   const users = await res.json();
@@ -244,19 +330,12 @@ async function loadMode() {
   try {
     const res = await fetch('/api/mode');
     const data = await res.json();
-    if (data.mode === 'ado') {
-      modeBadge.textContent = 'Azure DevOps';
-      modeBadge.className = 'mode-badge mode-ado';
-    } else {
-      modeBadge.textContent = 'LOCAL';
-      modeBadge.className = 'mode-badge mode-json';
-    }
-  } catch (e) {
-    modeBadge.textContent = 'LOCAL';
-    modeBadge.className = 'mode-badge mode-json';
-  }
+    if (data.mode === 'ado') { modeBadge.textContent = 'Azure DevOps'; modeBadge.className = 'mode-badge mode-ado'; }
+    else { modeBadge.textContent = 'LOCAL'; modeBadge.className = 'mode-badge mode-json'; }
+  } catch (e) { modeBadge.textContent = 'LOCAL'; modeBadge.className = 'mode-badge mode-json'; }
 }
 
+// ---------- send ----------
 async function send() {
   const text = input.value.trim();
   if (!text) return;
@@ -268,12 +347,19 @@ async function send() {
   try {
     const res = await fetch('/api/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-User-Id': userSelect.value },
-      body: JSON.stringify({ message: text })
+      headers: { 'Content-Type': 'application/json', ...userHeader() },
+      body: JSON.stringify({
+        message: text,
+        conversation_id: activeConversation,
+        new_conversation: pendingNew
+      })
     });
     const data = await res.json();
     typing.remove();
     addMsg('assistant', data.reply);
+    activeConversation = data.conversation_id;
+    pendingNew = false;    // consumed
+    await loadConversations();
   } catch (e) {
     typing.remove();
     addMsg('assistant', 'Error: ' + e.message);
@@ -284,13 +370,22 @@ async function send() {
 
 sendBtn.addEventListener('click', send);
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+newConvoBtn.addEventListener('click', startNewConversation);
+
 userSelect.addEventListener('change', async () => {
+  activeConversation = null;
   chat.innerHTML = '';
-  await fetch('/api/reset', { method: 'POST', headers: { 'X-User-Id': userSelect.value } });
+  const convos = await loadConversations();
+  if (convos.length) openConversation(convos[0].id);
 });
 
-loadUsers();
-loadMode();
+// ---------- startup ----------
+(async function init() {
+  await loadUsers();
+  await loadMode();
+  const convos = await loadConversations();
+  if (convos.length) openConversation(convos[0].id);
+})();
 </script>
 </body>
 </html>
