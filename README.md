@@ -1,4 +1,4 @@
-# Ticket Context Provider
+# Recon
 
 An investigation agent for engineering tickets. Give it a ticket ID and it
 breaks the ticket into open questions, searches the codebase and project
