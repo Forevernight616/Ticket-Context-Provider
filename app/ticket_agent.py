@@ -740,15 +740,22 @@ compiled = graph.compile()
 
 
 # ---------- Public entry ----------
-def ask(text: str, user_id: str = "U001", history: list | None = None):
-    """Send a message to the agent as a given user. Returns (reply, full_messages)."""
+def ask(text: str, user_id: str = "U001", history: list | None = None, ticket_id: str = ""):
+    """Send a message to the agent as a given user. Returns (reply, full_messages).
+
+    ticket_id: the ticket already associated with this conversation thread (if
+    any), so FOLLOW_UP/STATUS/CODE_QA turns can find the saved investigation
+    even though INVESTIGATE is the only path that re-derives it itself.
+    """
+    global _CURRENT_TICKET_ID
+    _CURRENT_TICKET_ID = ticket_id or None
     messages = (history or []) + [HumanMessage(content=text)]
     result = compiled.invoke(
         {
             "messages": messages,
             "intent": "",
             "user_id": user_id,
-            "ticket_id": "",
+            "ticket_id": ticket_id,
             "ticket_text": "",
             "auth_error": "",
             "open_questions": [],

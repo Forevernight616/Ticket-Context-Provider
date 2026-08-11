@@ -101,6 +101,14 @@ class ConversationStore:
                 (ticket_id, conversation_id),
             )
 
+    def get_ticket(self, conversation_id: str) -> str | None:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT ticket_id FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+        return row["ticket_id"] if row else None
+
     def count_ticket_threads(self, user_id: str, ticket_id: str) -> int:
         """How many of this user's threads are already tied to this ticket."""
         with self._conn() as conn:
