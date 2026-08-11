@@ -71,7 +71,8 @@ def chat(req: ChatRequest, x_user_id: str = Header(default="U001", alias="X-User
     _maybe_attach_ticket(conversation_id, x_user_id, req.message)
 
     # --- Run the agent. ---
-    reply, _ = ask(req.message, user_id=x_user_id, history=history)
+    thread_ticket_id = store.get_ticket(conversation_id) or ""
+    reply, _ = ask(req.message, user_id=x_user_id, history=history, ticket_id=thread_ticket_id)
 
     # --- Persist the assistant reply. ---
     store.add_message(conversation_id, "assistant", reply)
